@@ -1,10 +1,11 @@
-/* AutoGuardian Grid - Dashboard Controller */
+/* AutoGuardian Grid - Dashboard Controller v2.0 with Video Processing */
 
 let ws = null;
 let simStartTime = null;
 let simTimerInterval = null;
+let isVideoMode = false;
 
-const GAUGE_CIRCUMFERENCE = 2 * Math.PI * 52; // ~326.73
+const GAUGE_CIRCUMFERENCE = 2 * Math.PI * 52;
 
 // --- WebSocket ---
 function connectWebSocket() {
@@ -17,7 +18,12 @@ function connectWebSocket() {
 
     ws.onmessage = (event) => {
         const data = JSON.parse(event.data);
-        if (data.type === 'update') updateDashboard(data);
+        if (data.type === 'update') {
+            updateDashboard(data);
+            if (data.video_mode) {
+                updateVideoFeed(data.camera);
+            }
+        }
     };
 
     ws.onclose = () => {
@@ -33,15 +39,10 @@ async function applyScenario() {
     const scenario = document.getElementById('scenarioSelect').value;
     const occupant = document.getElementById('occupantSelect').value;
     const seat = document.getElementById('seatSelect').value;
-
     await fetch('/api/scenario', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            scenario: scenario,
-            occupant_type: occupant || null,
-            occupant_seat: seat
-        })
+        body: JSON.stringify({ scenario, occupant_type: occupant || null, occupant_seat: seat })
     });
 }
 
@@ -68,16 +69,211 @@ function updateSimTime() {
     document.getElementById('simTime').textContent = min + ':' + sec;
 }
 
+// --- Video Processing ---
+document.getElementById('videoFileInput').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const statusEl = document.getElementById('uploadStatus');
+    statusEl.textContent = 'Uploading...';
+
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('occupant_type', document.getElementById('videoOccupantType').value);
+
+    try {
+        const resp = await fetch('/api/video/upload', { method: 'POST', body: formData });
+        const data = await resp.json();
+        if (resp.ok) {
+            statusEl.textContent = 'Uploaded: ' + data.filename + ' (' + data.size_mb + ' MB)';
+            refreshVideoList();
+        } else {
+            statusEl.textContent = 'Error: ' + (data.error || data.message);
+        }
+    } catch (err) {
+        statusEl.textContent = 'Upload failed: ' + err.message;
+    }
+});
+
+async function refreshVideoList() {
+    try {
+        const resp = await fetch('/api/video/list');
+        const data = await resp.json();
+        const select = document.getElementById('uploadedVideoSelect');
+        select.innerHTML = '<option value="">-- Select video --</option>';
+
+        (data.uploads || []).forEach(v => {
+            const opt = document.createElement('option');
+            opt.value = v.path;
+            opt.textContent = '[Upload] ' + v.name + ' (' + v.size_mb + ' MB)';
+            select.appendChild(opt);
+        });
+        (data.demos || []).forEach(v => {
+            const opt = document.createElement('option');
+            opt.value = v.path;
+            opt.textContent = '[Demo] ' + v.name + ' (' + v.size_mb + ' MB)';
+            select.appendChild(opt);
+        });
+    } catch (err) {
+        console.error('Failed to list videos:', err);
+    }
+}
+
+document.getElementById('videoSourceSelect').addEventListener('change', (e) => {
+    const val = e.target.value;
+    const uploadSelect = document.getElementById('uploadedVideoSelect');
+    uploadSelect.style.display = (val === 'upload') ? 'block' : 'none';
+});
+
+async function startVideoProcessing() {
+    const source = document.getElementById('videoSourceSelect').value;
+    const occupantType = document.getElementById('videoOccupantType').value;
+    const statusEl = document.getElementById('videoStatus');
+
+    if (source === 'simulator') {
+        // Switch to simulator mode
+        await fetch('/api/video/mode', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mode: 'simulator' })
+        });
+        isVideoMode = false;
+        updateModeIndicator();
+        statusEl.textContent = 'Video: Using simulator mode';
+        return;
+    }
+
+    let config = { occupant_type: occupantType };
+
+    if (source === 'upload') {
+        const selectedPath = document.getElementById('uploadedVideoSelect').value;
+        if (!selectedPath) {
+            statusEl.textContent = 'Error: Select a video file first';
+            return;
+        }
+        config.source = 'file';
+        config.path = selectedPath;
+    } else if (source === 'demo') {
+        config.source = 'demo';
+    } else if (source === 'webcam') {
+        config.source = 'webcam';
+        config.camera_id = 0;
+    }
+
+    statusEl.textContent = 'Starting video processing...';
+
+    try {
+        const resp = await fetch('/api/video/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(config)
+        });
+        const data = await resp.json();
+        if (resp.ok) {
+            isVideoMode = true;
+            updateModeIndicator();
+            statusEl.textContent = 'Video: ' + data.message;
+            document.getElementById('btnVideoStart').disabled = true;
+            document.getElementById('btnVideoStop').disabled = false;
+        } else {
+            statusEl.textContent = 'Error: ' + (data.message || data.error);
+        }
+    } catch (err) {
+        statusEl.textContent = 'Error: ' + err.message;
+    }
+}
+
+async function stopVideoProcessing() {
+    await fetch('/api/video/stop', { method: 'POST' });
+    isVideoMode = false;
+    updateModeIndicator();
+    document.getElementById('videoStatus').textContent = 'Video: Stopped';
+    document.getElementById('btnVideoStart').disabled = false;
+    document.getElementById('btnVideoStop').disabled = true;
+
+    // Hide video frames
+    document.getElementById('annotatedImg').classList.remove('active');
+    document.getElementById('thermalImg').classList.remove('active');
+    document.getElementById('noVideoOverlay').style.display = '';
+    document.getElementById('noThermalOverlay').style.display = '';
+}
+
+function updateModeIndicator() {
+    const el = document.getElementById('modeIndicator');
+    if (isVideoMode) {
+        el.innerHTML = '<span class="mode-badge video">VIDEO ANALYSIS</span>';
+    } else {
+        el.innerHTML = '<span class="mode-badge sim">SIMULATOR</span>';
+    }
+}
+
+// --- Video Feed Update ---
+function updateVideoFeed(camera) {
+    // Annotated frame
+    const annotImg = document.getElementById('annotatedImg');
+    const noVidOverlay = document.getElementById('noVideoOverlay');
+    const videoFrame = document.getElementById('videoFrame');
+
+    if (camera.annotated_frame_b64) {
+        annotImg.src = 'data:image/jpeg;base64,' + camera.annotated_frame_b64;
+        annotImg.classList.add('active');
+        noVidOverlay.style.display = 'none';
+
+        if (camera.occupant_state === 'distressed' || camera.occupant_state === 'unconscious') {
+            videoFrame.className = 'video-frame feed-alert';
+        } else if (camera.occupant_detected) {
+            videoFrame.className = 'video-frame feed-active';
+        } else {
+            videoFrame.className = 'video-frame';
+        }
+    }
+
+    // Thermal frame
+    const thermImg = document.getElementById('thermalImg');
+    const noThermOverlay = document.getElementById('noThermalOverlay');
+    if (camera.thermal_frame_b64) {
+        thermImg.src = 'data:image/jpeg;base64,' + camera.thermal_frame_b64;
+        thermImg.classList.add('active');
+        noThermOverlay.style.display = 'none';
+    }
+
+    // Stats
+    document.getElementById('vDetected').textContent = camera.occupant_detected ? 'YES' : 'No';
+    document.getElementById('vDetected').style.color = camera.occupant_detected ? '#10b981' : '#94a3b8';
+    document.getElementById('vType').textContent = camera.occupant_type || '--';
+    const stateEl = document.getElementById('vState');
+    stateEl.textContent = camera.occupant_state || '--';
+    stateEl.className = 'vstat-value badge badge-' + (camera.occupant_state || 'none');
+
+    const motionBar = document.getElementById('vMotionBar');
+    motionBar.style.width = (camera.motion_level || 0) + '%';
+    motionBar.style.background = camera.motion_level > 70 ? '#ef4444' : camera.motion_level > 40 ? '#f59e0b' : '#06b6d4';
+    document.getElementById('vMotionVal').textContent = Math.round(camera.motion_level || 0) + '%';
+    document.getElementById('vConfidence').textContent = ((camera.confidence || 0) * 100).toFixed(0) + '%';
+
+    const struggling = camera.struggling_detected;
+    const strugEl = document.getElementById('vStruggling');
+    strugEl.textContent = struggling ? 'YES!' : 'No';
+    strugEl.style.color = struggling ? '#ef4444' : '#94a3b8';
+    strugEl.style.fontWeight = struggling ? '800' : '500';
+
+    const cryVal = camera.crying_likelihood || camera.crying_detected;
+    document.getElementById('vCrying').textContent = typeof cryVal === 'number' ? (cryVal * 100).toFixed(0) + '%' : (cryVal ? 'YES' : 'No');
+    document.getElementById('vCrying').style.color = (cryVal && cryVal !== false) ? '#ef4444' : '#94a3b8';
+
+    const pantVal = camera.panting_likelihood || camera.panting_detected;
+    document.getElementById('vPanting').textContent = typeof pantVal === 'number' ? (pantVal * 100).toFixed(0) + '%' : (pantVal ? 'YES' : 'No');
+    document.getElementById('vPanting').style.color = (pantVal && pantVal !== false) ? '#f97316' : '#94a3b8';
+
+    document.getElementById('vFps').textContent = camera.fps || '--';
+}
+
 // --- Gauge helpers ---
 function setGauge(fillId, value, min, max, thresholds) {
     const el = document.getElementById(fillId);
     if (!el) return;
     const pct = Math.max(0, Math.min(1, (value - min) / (max - min)));
-    const offset = GAUGE_CIRCUMFERENCE * (1 - pct);
-    el.style.strokeDashoffset = offset;
-
-    // Color based on thresholds: [warn, danger, critical]
-    let color = '#10b981'; // green
+    el.style.strokeDashoffset = GAUGE_CIRCUMFERENCE * (1 - pct);
+    let color = '#10b981';
     if (thresholds) {
         if (value >= thresholds[2]) color = '#ef4444';
         else if (value >= thresholds[1]) color = '#f97316';
@@ -92,77 +288,46 @@ function setRiskBar(barId, valId, value) {
     if (!bar || !val) return;
     bar.style.width = Math.min(100, value) + '%';
     val.textContent = Math.round(value);
-
     if (value < 30) bar.style.background = '#10b981';
     else if (value < 50) bar.style.background = '#f59e0b';
     else if (value < 75) bar.style.background = '#f97316';
     else bar.style.background = '#ef4444';
 }
 
-// --- Main update ---
+// --- Main dashboard update ---
 function updateDashboard(data) {
     const s = data.sensors;
     const c = data.camera;
     const r = data.risk;
 
+    // Mode indicator
+    if (data.video_mode !== undefined) {
+        isVideoMode = data.video_mode;
+        updateModeIndicator();
+    }
+
     // Environmental gauges
     document.getElementById('tempValue').textContent = s.cabin_temp_c;
     setGauge('tempFill', s.cabin_temp_c, 15, 60, [30, 37, 42]);
-
     document.getElementById('humidityValue').textContent = s.humidity_pct;
     setGauge('humidityFill', s.humidity_pct, 0, 100, [65, 80, 90]);
-
     document.getElementById('heatIndexValue').textContent = s.heat_index;
     setGauge('heatIndexFill', s.heat_index, 15, 65, [30, 37, 42]);
 
     // Air quality
     document.getElementById('co2Value').textContent = Math.round(s.co2_ppm);
     setGauge('co2Fill', s.co2_ppm, 300, 3000, [800, 1500, 2500]);
-
     document.getElementById('o2Value').textContent = s.o2_pct;
-    // O2: lower is worse, invert thresholds
     const o2El = document.getElementById('o2Fill');
     const o2pct = Math.max(0, Math.min(1, (s.o2_pct - 15) / (21 - 15)));
     o2El.style.strokeDashoffset = GAUGE_CIRCUMFERENCE * (1 - o2pct);
-    if (s.o2_pct > 19.5) o2El.style.stroke = '#10b981';
-    else if (s.o2_pct > 18) o2El.style.stroke = '#f59e0b';
-    else o2El.style.stroke = '#ef4444';
-
-    // Camera
-    const camView = document.getElementById('cameraView');
-    if (c.occupant_detected) {
-        const stateEmoji = { calm: '&#x1F642;', restless: '&#x1F61F;', distressed: '&#x1F62D;', unconscious: '&#x1F635;' };
-        const typeEmoji = c.occupant_type === 'child' ? '&#x1F476;' : '&#x1F436;';
-        camView.innerHTML = '<div style="text-align:center"><div style="font-size:48px">' + typeEmoji + '</div><div style="font-size:24px;margin-top:4px">' + (stateEmoji[c.occupant_state] || '') + '</div><div style="font-size:11px;color:#94a3b8;margin-top:2px">Frame #' + c.frame_analyzed + '</div></div>';
-        camView.className = 'camera-view' + (c.occupant_state === 'distressed' || c.occupant_state === 'unconscious' ? ' alert' : ' active');
-    } else {
-        camView.innerHTML = '<div class="camera-placeholder"><span>No Occupant Detected</span></div>';
-        camView.className = 'camera-view';
-    }
-
-    document.getElementById('camDetected').textContent = c.occupant_detected ? 'YES' : 'No';
-    document.getElementById('camType').textContent = c.occupant_type;
-    const stateEl = document.getElementById('camState');
-    stateEl.textContent = c.occupant_state;
-    stateEl.className = 'info-value badge badge-' + c.occupant_state;
-
-    document.getElementById('motionBar').style.width = c.motion_level + '%';
-    if (c.motion_level > 70) document.getElementById('motionBar').style.background = '#ef4444';
-    else if (c.motion_level > 40) document.getElementById('motionBar').style.background = '#f59e0b';
-    else document.getElementById('motionBar').style.background = '#06b6d4';
-    document.getElementById('motionValue').textContent = Math.round(c.motion_level) + '%';
-
-    document.getElementById('camCrying').textContent = c.crying_detected ? 'YES' : 'No';
-    document.getElementById('camCrying').style.color = c.crying_detected ? '#ef4444' : '#94a3b8';
-    document.getElementById('camPanting').textContent = c.panting_detected ? 'YES' : 'No';
-    document.getElementById('camPanting').style.color = c.panting_detected ? '#f97316' : '#94a3b8';
-    document.getElementById('camConfidence').textContent = (c.confidence * 100).toFixed(1) + '%';
+    o2El.style.stroke = s.o2_pct > 19.5 ? '#10b981' : s.o2_pct > 18 ? '#f59e0b' : '#ef4444';
 
     // Seats
-    updateSeat('FL', 'seatFL', 'seatFLval', s.seat_front_left);
-    updateSeat('FR', 'seatFR', 'seatFRval', s.seat_front_right);
-    updateSeat('RL', 'seatRL', 'seatRLval', s.seat_rear_left);
-    updateSeat('RR', 'seatRR', 'seatRRval', s.seat_rear_right);
+    updateSeat('seatFL', 'seatFLval', s.seat_front_left);
+    updateSeat('seatFR', 'seatFRval', s.seat_front_right);
+    updateSeat('seatRL', 'seatRLval', s.seat_rear_left);
+    updateSeat('seatRR', 'seatRRval', s.seat_rear_right);
 
     // Vehicle status
     setChip('statusEngine', s.engine_running, 'Engine ON', 'Engine Off');
@@ -178,29 +343,20 @@ function updateDashboard(data) {
 
     document.getElementById('occConfidence').textContent = (r.occupancy_confidence * 100).toFixed(1) + '%';
     document.getElementById('dangerTime').textContent = r.estimated_danger_minutes >= 999 ? 'N/A' : r.estimated_danger_minutes + ' min';
+    document.getElementById('actionRequired').textContent = r.action_required.replace(/_/g, ' ').toUpperCase();
 
-    const actionEl = document.getElementById('actionRequired');
-    actionEl.textContent = r.action_required.replace(/_/g, ' ').toUpperCase();
-
-    // Risk banner
     updateRiskBanner(r);
-
-    // Risk factors
     updateRiskFactors(r.risk_factors);
     updateRecommendations(r.recommendations);
     updateAlertLog(data.alert_history || []);
 }
 
-function updateSeat(label, seatId, valId, pressure) {
+function updateSeat(seatId, valId, pressure) {
     const el = document.getElementById(seatId);
     const val = document.getElementById(valId);
     if (!el || !val) return;
     val.textContent = Math.round(pressure);
-    if (pressure > 10) {
-        el.classList.add('occupied');
-    } else {
-        el.classList.remove('occupied');
-    }
+    el.classList.toggle('occupied', pressure > 10);
 }
 
 function setChip(id, isActive, activeText, inactiveText, invertWarning) {
@@ -216,17 +372,15 @@ function updateRiskBanner(r) {
     const label = document.getElementById('riskLabel');
     const detail = document.getElementById('riskDetail');
     const score = document.getElementById('riskScoreNum');
-
     score.textContent = Math.round(r.overall_risk_score);
 
     const levels = {
-        safe:     { icon: '\u2705', cls: 'risk-safe',     color: '#10b981' },
-        low:      { icon: '\u2139\uFE0F', cls: 'risk-low',      color: '#3b82f6' },
+        safe: { icon: '\u2705', cls: 'risk-safe', color: '#10b981' },
+        low: { icon: '\u2139\uFE0F', cls: 'risk-low', color: '#3b82f6' },
         moderate: { icon: '\u26A0\uFE0F', cls: 'risk-moderate', color: '#f59e0b' },
-        high:     { icon: '\uD83D\uDEA8', cls: 'risk-high',     color: '#f97316' },
+        high: { icon: '\uD83D\uDEA8', cls: 'risk-high', color: '#f97316' },
         critical: { icon: '\uD83C\uDD98', cls: 'risk-critical', color: '#ef4444' }
     };
-
     const lv = levels[r.risk_level] || levels.safe;
     banner.className = 'risk-banner ' + lv.cls;
     icon.textContent = lv.icon;
@@ -283,4 +437,5 @@ function escapeHtml(text) {
 // --- Init ---
 document.addEventListener('DOMContentLoaded', () => {
     connectWebSocket();
+    refreshVideoList();
 });

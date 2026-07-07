@@ -24,6 +24,9 @@
                 <span class="dot disconnected"></span>
                 <span>Disconnected</span>
             </div>
+            <div class="mode-indicator" id="modeIndicator">
+                <span class="mode-badge sim">SIMULATOR</span>
+            </div>
             <div class="sim-time" id="simTime">00:00</div>
         </div>
     </header>
@@ -42,6 +45,7 @@
         </div>
     </div>
 
+    <!-- Controls -->
     <section class="controls-section">
         <div class="control-group">
             <label>Scenario</label>
@@ -69,13 +73,128 @@
             </select>
         </div>
         <div class="control-buttons">
-            <button class="btn btn-primary" id="btnApply" onclick="applyScenario()">Apply Scenario</button>
+            <button class="btn btn-primary" onclick="applyScenario()">Apply Scenario</button>
             <button class="btn btn-success" id="btnStart" onclick="startSimulation()">&#9654; Start</button>
             <button class="btn btn-danger" id="btnStop" onclick="stopSimulation()" disabled>&#9632; Stop</button>
         </div>
     </section>
 
+    <!-- Video Input Section -->
+    <section class="video-controls-section">
+        <h2 class="section-title">&#x1F3A5; Video Input Source</h2>
+        <div class="video-controls-grid">
+            <div class="video-control-card">
+                <h3>Upload Video</h3>
+                <p class="hint">Upload a video of car interior for AI analysis</p>
+                <div class="upload-area" id="uploadArea">
+                    <input type="file" id="videoFileInput" accept="video/*" hidden>
+                    <button class="btn btn-primary" onclick="document.getElementById('videoFileInput').click()">Choose Video File</button>
+                    <span class="upload-status" id="uploadStatus"></span>
+                </div>
+            </div>
+            <div class="video-control-card">
+                <h3>Video Source</h3>
+                <p class="hint">Select input source for analysis</p>
+                <select id="videoSourceSelect" class="video-source-select">
+                    <option value="simulator">Sensor Simulator (No Video)</option>
+                    <option value="upload">Uploaded Video</option>
+                    <option value="demo">Demo Videos Folder</option>
+                    <option value="webcam">Webcam / USB Camera</option>
+                </select>
+                <select id="uploadedVideoSelect" class="video-source-select" style="display:none; margin-top:8px;">
+                    <option value="">-- Select uploaded video --</option>
+                </select>
+                <div class="video-type-select" style="margin-top:8px;">
+                    <label>Occupant Type:</label>
+                    <select id="videoOccupantType">
+                        <option value="child">Child</option>
+                        <option value="pet">Pet</option>
+                        <option value="unknown">Unknown</option>
+                    </select>
+                </div>
+            </div>
+            <div class="video-control-card">
+                <h3>Controls</h3>
+                <p class="hint">Start/stop video analysis</p>
+                <div class="video-btn-group">
+                    <button class="btn btn-success" id="btnVideoStart" onclick="startVideoProcessing()">&#9654; Start Video</button>
+                    <button class="btn btn-danger" id="btnVideoStop" onclick="stopVideoProcessing()" disabled>&#9632; Stop Video</button>
+                    <button class="btn btn-primary" onclick="refreshVideoList()">&#x21BB; Refresh List</button>
+                </div>
+                <div class="video-status" id="videoStatus">Video: Idle</div>
+            </div>
+        </div>
+    </section>
+
     <main class="dashboard">
+        <!-- Camera / Video Feed - now larger and prominent -->
+        <div class="card card-video-feed">
+            <h2 class="card-title">&#x1F4F9; Live Video Analysis</h2>
+            <div class="video-display">
+                <div class="video-frame-container">
+                    <div class="video-label">Annotated Feed</div>
+                    <div class="video-frame" id="videoFrame">
+                        <img id="annotatedImg" alt="Annotated video feed">
+                        <div class="no-video-overlay" id="noVideoOverlay">
+                            <span>&#x1F4F7;</span>
+                            <p>No video feed active</p>
+                            <p class="hint">Upload a video or select webcam to start analysis</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="video-frame-container">
+                    <div class="video-label">Thermal View</div>
+                    <div class="video-frame" id="thermalFrame">
+                        <img id="thermalImg" alt="Thermal view">
+                        <div class="no-video-overlay" id="noThermalOverlay">
+                            <span>&#x1F321;</span>
+                            <p>Thermal view</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="video-detection-stats">
+                <div class="vstat">
+                    <span class="vstat-label">Detected</span>
+                    <span class="vstat-value" id="vDetected">--</span>
+                </div>
+                <div class="vstat">
+                    <span class="vstat-label">Type</span>
+                    <span class="vstat-value" id="vType">--</span>
+                </div>
+                <div class="vstat">
+                    <span class="vstat-label">State</span>
+                    <span class="vstat-value badge" id="vState">--</span>
+                </div>
+                <div class="vstat">
+                    <span class="vstat-label">Motion</span>
+                    <div class="progress-bar"><div class="progress-fill" id="vMotionBar"></div></div>
+                    <span class="vstat-value" id="vMotionVal">0%</span>
+                </div>
+                <div class="vstat">
+                    <span class="vstat-label">Confidence</span>
+                    <span class="vstat-value" id="vConfidence">0%</span>
+                </div>
+                <div class="vstat">
+                    <span class="vstat-label">Struggling</span>
+                    <span class="vstat-value" id="vStruggling">No</span>
+                </div>
+                <div class="vstat">
+                    <span class="vstat-label">Crying</span>
+                    <span class="vstat-value" id="vCrying">--</span>
+                </div>
+                <div class="vstat">
+                    <span class="vstat-label">Panting</span>
+                    <span class="vstat-value" id="vPanting">--</span>
+                </div>
+                <div class="vstat">
+                    <span class="vstat-label">FPS</span>
+                    <span class="vstat-value" id="vFps">0</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Environmental Sensors -->
         <div class="card card-env">
             <h2 class="card-title">&#x1F321; Environmental Sensors</h2>
             <div class="gauges-grid">
@@ -112,6 +231,7 @@
             </div>
         </div>
 
+        <!-- Air Quality -->
         <div class="card card-air">
             <h2 class="card-title">&#x1F4A8; Air Quality</h2>
             <div class="gauges-grid gauges-2">
@@ -138,26 +258,7 @@
             </div>
         </div>
 
-        <div class="card card-camera">
-            <h2 class="card-title">&#x1F4F9; Camera Detection</h2>
-            <div class="camera-view" id="cameraView">
-                <div class="camera-placeholder"><span>No Feed</span></div>
-            </div>
-            <div class="camera-info">
-                <div class="info-row"><span class="info-label">Detected:</span><span class="info-value" id="camDetected">--</span></div>
-                <div class="info-row"><span class="info-label">Type:</span><span class="info-value" id="camType">--</span></div>
-                <div class="info-row"><span class="info-label">State:</span><span class="info-value badge" id="camState">--</span></div>
-                <div class="info-row">
-                    <span class="info-label">Motion:</span>
-                    <div class="progress-bar"><div class="progress-fill" id="motionBar"></div></div>
-                    <span class="info-value" id="motionValue">0%</span>
-                </div>
-                <div class="info-row"><span class="info-label">Crying:</span><span class="info-value" id="camCrying">--</span></div>
-                <div class="info-row"><span class="info-label">Panting:</span><span class="info-value" id="camPanting">--</span></div>
-                <div class="info-row"><span class="info-label">Confidence:</span><span class="info-value" id="camConfidence">--</span></div>
-            </div>
-        </div>
-
+        <!-- Seat Occupancy -->
         <div class="card card-seat">
             <h2 class="card-title">&#x1FA91; Seat Occupancy</h2>
             <div class="car-layout">
@@ -182,6 +283,7 @@
             </div>
         </div>
 
+        <!-- AI Risk Assessment -->
         <div class="card card-risk">
             <h2 class="card-title">&#x1F9E0; AI Risk Assessment</h2>
             <div class="risk-breakdown">
@@ -213,6 +315,7 @@
             </div>
         </div>
 
+        <!-- Alerts -->
         <div class="card card-alerts">
             <h2 class="card-title">&#x1F514; Alerts &amp; Recommendations</h2>
             <div class="risk-factors" id="riskFactors"><p class="empty-state">No risk factors detected.</p></div>
@@ -224,7 +327,7 @@
     </main>
 
     <footer class="footer">
-        <span>AutoGuardian Grid v1.0 - Hackathon 2026</span>
+        <span>AutoGuardian Grid v2.0 - Hackathon 2026</span>
         <span>SafeRide Guardian: AI-Driven Sensor Fusion for Child &amp; Pet Safety</span>
     </footer>
 

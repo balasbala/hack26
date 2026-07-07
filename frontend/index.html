@@ -45,7 +45,7 @@
         </div>
     </div>
 
-    <!-- Controls -->
+    <!-- Unified Control Bar -->
     <section class="controls-section">
         <div class="control-group">
             <label>Scenario</label>
@@ -65,63 +65,42 @@
             </select>
         </div>
         <div class="control-group">
-            <label>Seat Position</label>
+            <label>Seat</label>
             <select id="seatSelect">
                 <option value="rear_left">Rear Left</option>
                 <option value="rear_right">Rear Right</option>
                 <option value="front_right">Front Right</option>
             </select>
         </div>
-        <div class="control-buttons">
-            <button class="btn btn-primary" onclick="applyScenario()">Apply Scenario</button>
-            <button class="btn btn-success" id="btnStart" onclick="startSimulation()">&#9654; Start</button>
-            <button class="btn btn-danger" id="btnStop" onclick="stopSimulation()" disabled>&#9632; Stop</button>
+        <div class="control-divider"></div>
+        <div class="control-group">
+            <label>Video Source</label>
+            <select id="videoSourceSelect">
+                <option value="simulator">Simulator (No Video)</option>
+                <option value="upload">Uploaded Video</option>
+                <option value="demo">Demo Videos Folder</option>
+                <option value="webcam">Webcam / USB Camera</option>
+            </select>
         </div>
-    </section>
-
-    <!-- Video Input Section -->
-    <section class="video-controls-section">
-        <div class="video-unified-panel">
-            <h2 class="section-title">&#x1F3A5; Video Input</h2>
-            <div class="video-unified-row">
-                <div class="vu-group">
-                    <label>Source</label>
-                    <select id="videoSourceSelect" class="video-source-select">
-                        <option value="simulator">Sensor Simulator (No Video)</option>
-                        <option value="upload">Uploaded Video</option>
-                        <option value="demo">Demo Videos Folder</option>
-                        <option value="webcam">Webcam / USB Camera</option>
-                    </select>
-                </div>
-                <div class="vu-group" id="videoSelectGroup" style="display:none;">
-                    <label>Video File</label>
-                    <select id="uploadedVideoSelect" class="video-source-select">
-                        <option value="">-- Select video --</option>
-                    </select>
-                </div>
-                <div class="vu-group">
-                    <label>Upload</label>
-                    <div class="vu-upload">
-                        <input type="file" id="videoFileInput" accept="video/*" hidden>
-                        <button class="btn btn-sm btn-primary" onclick="document.getElementById('videoFileInput').click()">Choose File</button>
-                        <span class="upload-status" id="uploadStatus"></span>
-                    </div>
-                </div>
-                <div class="vu-group">
-                    <label>Occupant</label>
-                    <select id="videoOccupantType" class="video-source-select">
-                        <option value="child">Child</option>
-                        <option value="pet">Pet</option>
-                        <option value="unknown">Unknown</option>
-                    </select>
-                </div>
-                <div class="vu-group vu-buttons">
-                    <button class="btn btn-success" id="btnVideoStart" onclick="startVideoProcessing()">&#9654; Start Video</button>
-                    <button class="btn btn-danger" id="btnVideoStop" onclick="stopVideoProcessing()" disabled>&#9632; Stop</button>
-                </div>
-                <div class="vu-status" id="videoStatus">Idle</div>
+        <div class="control-group" id="uploadGroup" style="display:none;">
+            <label>Upload</label>
+            <div class="vu-upload">
+                <input type="file" id="videoFileInput" accept="video/*" hidden>
+                <button class="btn btn-sm btn-primary" onclick="document.getElementById('videoFileInput').click()">Choose File</button>
+                <span class="upload-status" id="uploadStatus"></span>
             </div>
         </div>
+        <div class="control-group" id="videoSelectGroup" style="display:none;">
+            <label>Video File</label>
+            <select id="uploadedVideoSelect">
+                <option value="">-- Select video --</option>
+            </select>
+        </div>
+        <div class="control-buttons">
+            <button class="btn btn-success" id="btnStart" onclick="startAll()">&#9654; Start</button>
+            <button class="btn btn-danger" id="btnStop" onclick="stopAll()" disabled>&#9632; Stop</button>
+        </div>
+        <div class="vu-status" id="videoStatus">Idle</div>
     </section>
 
     <main class="dashboard">

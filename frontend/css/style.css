@@ -100,9 +100,9 @@ body {
 .btn-danger { background: var(--accent-red); color: white; }
 .btn-danger:hover:not(:disabled) { background: #dc2626; }
 
-/* Video Controls Section */
-.video-controls-section {
-    padding: 10px 24px; background: var(--bg-secondary); border-bottom: 1px solid var(--border);
+/* Control divider */
+.control-divider {
+    width: 1px; height: 36px; background: var(--border); align-self: flex-end; margin-bottom: 4px;
 }
 .section-title { font-size: 13px; font-weight: 600; color: var(--accent-cyan); margin-bottom: 0; text-transform: uppercase; letter-spacing: 0.04em; }
 .hint { font-size: 11px; color: var(--text-muted); margin-bottom: 10px; }

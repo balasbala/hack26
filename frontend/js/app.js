@@ -46,7 +46,17 @@ async function applyScenario() {
     });
 }
 
-async function startSimulation() {
+async function startAll() {
+    // 1. Apply scenario
+    await applyScenario();
+
+    // 2. Start video if not simulator
+    const source = document.getElementById('videoSourceSelect').value;
+    if (source !== 'simulator') {
+        await startVideoProcessing();
+    }
+
+    // 3. Start simulation
     await fetch('/api/simulation/start', { method: 'POST' });
     document.getElementById('btnStart').disabled = true;
     document.getElementById('btnStop').disabled = false;
@@ -54,12 +64,30 @@ async function startSimulation() {
     simTimerInterval = setInterval(updateSimTime, 1000);
 }
 
-async function stopSimulation() {
+async function stopAll() {
+    // Stop video
+    await fetch('/api/video/stop', { method: 'POST' });
+    isVideoMode = false;
+    updateModeIndicator();
+
+    // Stop simulation
     await fetch('/api/simulation/stop', { method: 'POST' });
     document.getElementById('btnStart').disabled = false;
     document.getElementById('btnStop').disabled = true;
+    document.getElementById('videoStatus').textContent = 'Idle';
     clearInterval(simTimerInterval);
+
+    // Reset video frames
+    document.getElementById('annotatedImg').classList.remove('active');
+    document.getElementById('thermalImg').classList.remove('active');
+    const noVid = document.getElementById('noVideoOverlay');
+    const noTherm = document.getElementById('noThermalOverlay');
+    if (noVid) noVid.style.display = '';
+    if (noTherm) noTherm.style.display = '';
 }
+
+async function startSimulation() { await startAll(); }
+async function stopSimulation() { await stopAll(); }
 
 function updateSimTime() {
     if (!simStartTime) return;
@@ -78,7 +106,7 @@ document.getElementById('videoFileInput').addEventListener('change', async (e) =
 
     const formData = new FormData();
     formData.append('file', file);
-    formData.append('occupant_type', document.getElementById('videoOccupantType').value);
+    formData.append('occupant_type', document.getElementById('occupantSelect').value || 'unknown');
 
     try {
         const resp = await fetch('/api/video/upload', { method: 'POST', body: formData });
@@ -120,19 +148,18 @@ async function refreshVideoList() {
 
 document.getElementById('videoSourceSelect').addEventListener('change', (e) => {
     const val = e.target.value;
+    const uploadGroup = document.getElementById('uploadGroup');
     const selectGroup = document.getElementById('videoSelectGroup');
-    if (selectGroup) {
-        selectGroup.style.display = (val === 'upload') ? '' : 'none';
-    }
+    if (uploadGroup) uploadGroup.style.display = (val === 'upload') ? '' : 'none';
+    if (selectGroup) selectGroup.style.display = (val === 'upload') ? '' : 'none';
 });
 
 async function startVideoProcessing() {
     const source = document.getElementById('videoSourceSelect').value;
-    const occupantType = document.getElementById('videoOccupantType').value;
+    const occupant = document.getElementById('occupantSelect').value || 'unknown';
     const statusEl = document.getElementById('videoStatus');
 
     if (source === 'simulator') {
-        // Switch to simulator mode
         await fetch('/api/video/mode', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -140,16 +167,16 @@ async function startVideoProcessing() {
         });
         isVideoMode = false;
         updateModeIndicator();
-        statusEl.textContent = 'Video: Using simulator mode';
+        statusEl.textContent = 'Simulator';
         return;
     }
 
-    let config = { occupant_type: occupantType };
+    let config = { occupant_type: occupant };
 
     if (source === 'upload') {
         const selectedPath = document.getElementById('uploadedVideoSelect').value;
         if (!selectedPath) {
-            statusEl.textContent = 'Error: Select a video file first';
+            statusEl.textContent = 'Select a video first';
             return;
         }
         config.source = 'file';
@@ -161,7 +188,7 @@ async function startVideoProcessing() {
         config.camera_id = 0;
     }
 
-    statusEl.textContent = 'Starting video processing...';
+    statusEl.textContent = 'Starting...';
 
     try {
         const resp = await fetch('/api/video/start', {
@@ -173,9 +200,7 @@ async function startVideoProcessing() {
         if (resp.ok) {
             isVideoMode = true;
             updateModeIndicator();
-            statusEl.textContent = 'Video: ' + data.message;
-            document.getElementById('btnVideoStart').disabled = true;
-            document.getElementById('btnVideoStop').disabled = false;
+            statusEl.textContent = data.message;
         } else {
             statusEl.textContent = 'Error: ' + (data.message || data.error);
         }
@@ -188,15 +213,14 @@ async function stopVideoProcessing() {
     await fetch('/api/video/stop', { method: 'POST' });
     isVideoMode = false;
     updateModeIndicator();
-    document.getElementById('videoStatus').textContent = 'Video: Stopped';
-    document.getElementById('btnVideoStart').disabled = false;
-    document.getElementById('btnVideoStop').disabled = true;
+    document.getElementById('videoStatus').textContent = 'Idle';
 
-    // Hide video frames
     document.getElementById('annotatedImg').classList.remove('active');
     document.getElementById('thermalImg').classList.remove('active');
-    document.getElementById('noVideoOverlay').style.display = '';
-    document.getElementById('noThermalOverlay').style.display = '';
+    var noVid = document.getElementById('noVideoOverlay');
+    var noTherm = document.getElementById('noThermalOverlay');
+    if (noVid) noVid.style.display = '';
+    if (noTherm) noTherm.style.display = '';
 }
 
 function updateModeIndicator() {

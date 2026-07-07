@@ -218,7 +218,7 @@ function updateVideoFeed(camera) {
         annotImg.classList.add('active');
         noVidOverlay.style.display = 'none';
 
-        if (camera.occupant_state === 'distressed' || camera.occupant_state === 'unconscious') {
+        if (camera.occupant_state === 'distressed' || camera.occupant_state === 'unconscious' || camera.distress_level > 50) {
             videoFrame.className = 'video-frame feed-alert';
         } else if (camera.occupant_detected) {
             videoFrame.className = 'video-frame feed-active';
@@ -236,35 +236,97 @@ function updateVideoFeed(camera) {
         noThermOverlay.style.display = 'none';
     }
 
-    // Stats
+    // Stats row
     document.getElementById('vDetected').textContent = camera.occupant_detected ? 'YES' : 'No';
     document.getElementById('vDetected').style.color = camera.occupant_detected ? '#10b981' : '#94a3b8';
     document.getElementById('vType').textContent = camera.occupant_type || '--';
+
     const stateEl = document.getElementById('vState');
     stateEl.textContent = camera.occupant_state || '--';
     stateEl.className = 'vstat-value badge badge-' + (camera.occupant_state || 'none');
 
+    // Expression
+    const exprEl = document.getElementById('vExpression');
+    if (exprEl) {
+        const expr = camera.expression || 'neutral';
+        exprEl.textContent = expr.toUpperCase();
+        const exprColors = { neutral: 'badge-calm', crying: 'badge-distressed', gasping: 'badge-unconscious',
+            pain: 'badge-distressed', struggling: 'badge-restless', unconscious: 'badge-unconscious', unknown: 'badge-none' };
+        exprEl.className = 'vstat-value badge ' + (exprColors[expr] || 'badge-none');
+    }
+
+    // Motion bar
     const motionBar = document.getElementById('vMotionBar');
     motionBar.style.width = (camera.motion_level || 0) + '%';
     motionBar.style.background = camera.motion_level > 70 ? '#ef4444' : camera.motion_level > 40 ? '#f59e0b' : '#06b6d4';
     document.getElementById('vMotionVal').textContent = Math.round(camera.motion_level || 0) + '%';
+
+    // Distress bar
+    const distressBar = document.getElementById('vDistressBar');
+    const distressVal = document.getElementById('vDistressVal');
+    if (distressBar) {
+        const dl = camera.distress_level || 0;
+        distressBar.style.width = dl + '%';
+        distressBar.style.background = dl > 70 ? '#ef4444' : dl > 40 ? '#f97316' : dl > 15 ? '#f59e0b' : '#10b981';
+        distressVal.textContent = Math.round(dl) + '%';
+    }
+
     document.getElementById('vConfidence').textContent = ((camera.confidence || 0) * 100).toFixed(0) + '%';
-
-    const struggling = camera.struggling_detected;
-    const strugEl = document.getElementById('vStruggling');
-    strugEl.textContent = struggling ? 'YES!' : 'No';
-    strugEl.style.color = struggling ? '#ef4444' : '#94a3b8';
-    strugEl.style.fontWeight = struggling ? '800' : '500';
-
-    const cryVal = camera.crying_likelihood || camera.crying_detected;
-    document.getElementById('vCrying').textContent = typeof cryVal === 'number' ? (cryVal * 100).toFixed(0) + '%' : (cryVal ? 'YES' : 'No');
-    document.getElementById('vCrying').style.color = (cryVal && cryVal !== false) ? '#ef4444' : '#94a3b8';
-
-    const pantVal = camera.panting_likelihood || camera.panting_detected;
-    document.getElementById('vPanting').textContent = typeof pantVal === 'number' ? (pantVal * 100).toFixed(0) + '%' : (pantVal ? 'YES' : 'No');
-    document.getElementById('vPanting').style.color = (pantVal && pantVal !== false) ? '#f97316' : '#94a3b8';
-
     document.getElementById('vFps').textContent = camera.fps || '--';
+
+    // --- Distress Indicators ---
+    updateDistressIndicator('diCrying', 'diCryingBar', 'diCryingStatus', camera.is_crying, camera.crying_confidence);
+    updateDistressIndicator('diGasping', 'diGaspingBar', 'diGaspingStatus', camera.is_gasping, camera.gasping_confidence);
+    updateDistressIndicator('diPain', 'diPainBar', 'diPainStatus', camera.is_in_pain, camera.pain_confidence);
+    updateDistressIndicator('diStruggling', 'diStrugglingBar', 'diStrugglingStatus', camera.is_struggling, camera.struggling_confidence);
+    updateDistressIndicator('diUnconscious', 'diUnconsciousBar', 'diUnconsciousStatus', camera.is_unconscious, camera.unconscious_confidence);
+
+    // Eye/Mouth/Head metrics
+    const diEyes = document.getElementById('diEyes');
+    if (diEyes) {
+        diEyes.textContent = camera.eyes_open ? 'Open' : 'Closed';
+        diEyes.style.color = camera.eyes_open ? '#10b981' : '#ef4444';
+        if (camera.eyes_closed_duration > 2) {
+            diEyes.textContent += ' (' + camera.eyes_closed_duration.toFixed(0) + 's)';
+        }
+    }
+    const diMouth = document.getElementById('diMouth');
+    if (diMouth) {
+        diMouth.textContent = camera.mouth_open_wide ? 'WIDE OPEN' : camera.mouth_open ? 'Open' : 'Closed';
+        diMouth.style.color = camera.mouth_open_wide ? '#ef4444' : camera.mouth_open ? '#f59e0b' : '#94a3b8';
+    }
+    const diHead = document.getElementById('diHead');
+    if (diHead) {
+        diHead.textContent = camera.head_drooped ? 'Drooped!' : 'Normal';
+        diHead.style.color = camera.head_drooped ? '#ef4444' : '#94a3b8';
+    }
+    const diBlinks = document.getElementById('diBlinks');
+    if (diBlinks) {
+        diBlinks.textContent = Math.round(camera.blink_rate || 0);
+    }
+
+    // Distress description
+    const descEl = document.getElementById('distressDescText');
+    const descContainer = document.getElementById('distressDesc');
+    if (descEl && descContainer) {
+        const desc = camera.distress_description || 'No distress signals detected';
+        descEl.textContent = desc;
+        descContainer.className = 'distress-description' + (camera.distress_level > 30 ? ' alert' : '');
+    }
+}
+
+function updateDistressIndicator(containerId, barId, statusId, isActive, confidence) {
+    const container = document.getElementById(containerId);
+    const bar = document.getElementById(barId);
+    const status = document.getElementById(statusId);
+    if (!container || !bar || !status) return;
+
+    const conf = confidence || 0;
+    container.className = 'distress-indicator' + (isActive ? ' active' : '');
+    bar.style.width = (conf * 100) + '%';
+    bar.style.background = conf > 0.6 ? '#ef4444' : conf > 0.3 ? '#f97316' : conf > 0.1 ? '#f59e0b' : '#10b981';
+    status.textContent = isActive ? 'DETECTED' : (conf > 0.1 ? (conf * 100).toFixed(0) + '%' : '--');
+    status.style.color = isActive ? '#ef4444' : (conf > 0.3 ? '#f59e0b' : '#94a3b8');
 }
 
 // --- Gauge helpers ---

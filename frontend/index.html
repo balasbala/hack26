@@ -153,44 +153,60 @@
                     </div>
                 </div>
             </div>
+            <!-- Detection Stats Row -->
             <div class="video-detection-stats">
-                <div class="vstat">
-                    <span class="vstat-label">Detected</span>
-                    <span class="vstat-value" id="vDetected">--</span>
+                <div class="vstat"><span class="vstat-label">Detected</span><span class="vstat-value" id="vDetected">--</span></div>
+                <div class="vstat"><span class="vstat-label">Type</span><span class="vstat-value" id="vType">--</span></div>
+                <div class="vstat"><span class="vstat-label">State</span><span class="vstat-value badge" id="vState">--</span></div>
+                <div class="vstat"><span class="vstat-label">Expression</span><span class="vstat-value badge" id="vExpression">--</span></div>
+                <div class="vstat"><span class="vstat-label">Motion</span><div class="progress-bar"><div class="progress-fill" id="vMotionBar"></div></div><span class="vstat-value" id="vMotionVal">0%</span></div>
+                <div class="vstat"><span class="vstat-label">Distress</span><div class="progress-bar"><div class="progress-fill distress-bar" id="vDistressBar"></div></div><span class="vstat-value" id="vDistressVal">0%</span></div>
+                <div class="vstat"><span class="vstat-label">Confidence</span><span class="vstat-value" id="vConfidence">0%</span></div>
+                <div class="vstat"><span class="vstat-label">FPS</span><span class="vstat-value" id="vFps">0</span></div>
+            </div>
+            <!-- Distress Indicators -->
+            <div class="distress-panel" id="distressPanel">
+                <div class="distress-indicator" id="diCrying">
+                    <span class="di-icon">&#x1F62D;</span>
+                    <span class="di-label">Crying</span>
+                    <div class="di-bar"><div class="di-bar-fill" id="diCryingBar"></div></div>
+                    <span class="di-status" id="diCryingStatus">--</span>
                 </div>
-                <div class="vstat">
-                    <span class="vstat-label">Type</span>
-                    <span class="vstat-value" id="vType">--</span>
+                <div class="distress-indicator" id="diGasping">
+                    <span class="di-icon">&#x1F4A8;</span>
+                    <span class="di-label">Gasping</span>
+                    <div class="di-bar"><div class="di-bar-fill" id="diGaspingBar"></div></div>
+                    <span class="di-status" id="diGaspingStatus">--</span>
                 </div>
-                <div class="vstat">
-                    <span class="vstat-label">State</span>
-                    <span class="vstat-value badge" id="vState">--</span>
+                <div class="distress-indicator" id="diPain">
+                    <span class="di-icon">&#x1F915;</span>
+                    <span class="di-label">Pain</span>
+                    <div class="di-bar"><div class="di-bar-fill" id="diPainBar"></div></div>
+                    <span class="di-status" id="diPainStatus">--</span>
                 </div>
-                <div class="vstat">
-                    <span class="vstat-label">Motion</span>
-                    <div class="progress-bar"><div class="progress-fill" id="vMotionBar"></div></div>
-                    <span class="vstat-value" id="vMotionVal">0%</span>
+                <div class="distress-indicator" id="diStruggling">
+                    <span class="di-icon">&#x1F630;</span>
+                    <span class="di-label">Struggling</span>
+                    <div class="di-bar"><div class="di-bar-fill" id="diStrugglingBar"></div></div>
+                    <span class="di-status" id="diStrugglingStatus">--</span>
                 </div>
-                <div class="vstat">
-                    <span class="vstat-label">Confidence</span>
-                    <span class="vstat-value" id="vConfidence">0%</span>
+                <div class="distress-indicator" id="diUnconscious">
+                    <span class="di-icon">&#x1F635;</span>
+                    <span class="di-label">Unconscious</span>
+                    <div class="di-bar"><div class="di-bar-fill" id="diUnconsciousBar"></div></div>
+                    <span class="di-status" id="diUnconsciousStatus">--</span>
                 </div>
-                <div class="vstat">
-                    <span class="vstat-label">Struggling</span>
-                    <span class="vstat-value" id="vStruggling">No</span>
+                <div class="distress-indicator di-metrics">
+                    <div class="di-metric"><span class="di-metric-label">Eyes</span><span class="di-metric-value" id="diEyes">--</span></div>
+                    <div class="di-metric"><span class="di-metric-label">Mouth</span><span class="di-metric-value" id="diMouth">--</span></div>
+                    <div class="di-metric"><span class="di-metric-label">Head</span><span class="di-metric-value" id="diHead">--</span></div>
+                    <div class="di-metric"><span class="di-metric-label">Blinks/m</span><span class="di-metric-value" id="diBlinks">--</span></div>
                 </div>
-                <div class="vstat">
-                    <span class="vstat-label">Crying</span>
-                    <span class="vstat-value" id="vCrying">--</span>
-                </div>
-                <div class="vstat">
-                    <span class="vstat-label">Panting</span>
-                    <span class="vstat-value" id="vPanting">--</span>
-                </div>
-                <div class="vstat">
-                    <span class="vstat-label">FPS</span>
-                    <span class="vstat-value" id="vFps">0</span>
-                </div>
+            </div>
+            <!-- Distress Description -->
+            <div class="distress-description" id="distressDesc">
+                <span class="dd-label">AI Assessment:</span>
+                <span class="dd-text" id="distressDescText">No distress signals detected</span>
             </div>
         </div>
 

@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AutoGuardian Grid - Child & Pet Safety Monitor</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+    <header class="header">
+        <div class="header-left">
+            <div class="logo">
+                <span class="logo-icon">&#x1F6E1;</span>
+                <div>
+                    <h1>AutoGuardian Grid</h1>
+                    <span class="subtitle">AI-Powered Child &amp; Pet Safety System</span>
+                </div>
+            </div>
+        </div>
+        <div class="header-right">
+            <div class="connection-status" id="connStatus">
+                <span class="dot disconnected"></span>
+                <span>Disconnected</span>
+            </div>
+            <div class="sim-time" id="simTime">00:00</div>
+        </div>
+    </header>
+
+    <div class="risk-banner risk-safe" id="riskBanner">
+        <div class="risk-banner-content">
+            <span class="risk-icon" id="riskIcon">&#x2705;</span>
+            <div class="risk-info">
+                <span class="risk-label" id="riskLabel">SAFE</span>
+                <span class="risk-detail" id="riskDetail">No occupant detected. Vehicle is safe.</span>
+            </div>
+            <div class="risk-score-display">
+                <span class="risk-score-number" id="riskScoreNum">0</span>
+                <span class="risk-score-label">Risk Score</span>
+            </div>
+        </div>
+    </div>
+
+    <section class="controls-section">
+        <div class="control-group">
+            <label>Scenario</label>
+            <select id="scenarioSelect">
+                <option value="normal">Normal (Empty Car)</option>
+                <option value="occupied_safe">Occupied - Safe (AC On)</option>
+                <option value="warming">Warming - Gradual Danger</option>
+                <option value="critical">Critical - Emergency</option>
+            </select>
+        </div>
+        <div class="control-group">
+            <label>Occupant</label>
+            <select id="occupantSelect">
+                <option value="">None</option>
+                <option value="child">Child</option>
+                <option value="pet">Pet (Dog)</option>
+            </select>
+        </div>
+        <div class="control-group">
+            <label>Seat Position</label>
+            <select id="seatSelect">
+                <option value="rear_left">Rear Left</option>
+                <option value="rear_right">Rear Right</option>
+                <option value="front_right">Front Right</option>
+            </select>
+        </div>
+        <div class="control-buttons">
+            <button class="btn btn-primary" id="btnApply" onclick="applyScenario()">Apply Scenario</button>
+            <button class="btn btn-success" id="btnStart" onclick="startSimulation()">&#9654; Start</button>
+            <button class="btn btn-danger" id="btnStop" onclick="stopSimulation()" disabled>&#9632; Stop</button>
+        </div>
+    </section>
+
+    <main class="dashboard">
+        <div class="card card-env">
+            <h2 class="card-title">&#x1F321; Environmental Sensors</h2>
+            <div class="gauges-grid">
+                <div class="gauge-item">
+                    <div class="gauge-ring">
+                        <svg viewBox="0 0 120 120">
+                            <circle class="gauge-bg" cx="60" cy="60" r="52" />
+                            <circle class="gauge-fill" id="tempFill" cx="60" cy="60" r="52" />
+                        </svg>
+                        <div class="gauge-value" id="tempValue">--</div>
+                    </div>
+                    <div class="gauge-label">Cabin Temp (C)</div>
+                </div>
+                <div class="gauge-item">
+                    <div class="gauge-ring">
+                        <svg viewBox="0 0 120 120">
+                            <circle class="gauge-bg" cx="60" cy="60" r="52" />
+                            <circle class="gauge-fill" id="humidityFill" cx="60" cy="60" r="52" />
+                        </svg>
+                        <div class="gauge-value" id="humidityValue">--</div>
+                    </div>
+                    <div class="gauge-label">Humidity (%)</div>
+                </div>
+                <div class="gauge-item">
+                    <div class="gauge-ring">
+                        <svg viewBox="0 0 120 120">
+                            <circle class="gauge-bg" cx="60" cy="60" r="52" />
+                            <circle class="gauge-fill" id="heatIndexFill" cx="60" cy="60" r="52" />
+                        </svg>
+                        <div class="gauge-value" id="heatIndexValue">--</div>
+                    </div>
+                    <div class="gauge-label">Heat Index (C)</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card card-air">
+            <h2 class="card-title">&#x1F4A8; Air Quality</h2>
+            <div class="gauges-grid gauges-2">
+                <div class="gauge-item">
+                    <div class="gauge-ring">
+                        <svg viewBox="0 0 120 120">
+                            <circle class="gauge-bg" cx="60" cy="60" r="52" />
+                            <circle class="gauge-fill" id="co2Fill" cx="60" cy="60" r="52" />
+                        </svg>
+                        <div class="gauge-value" id="co2Value">--</div>
+                    </div>
+                    <div class="gauge-label">CO2 (ppm)</div>
+                </div>
+                <div class="gauge-item">
+                    <div class="gauge-ring">
+                        <svg viewBox="0 0 120 120">
+                            <circle class="gauge-bg" cx="60" cy="60" r="52" />
+                            <circle class="gauge-fill" id="o2Fill" cx="60" cy="60" r="52" />
+                        </svg>
+                        <div class="gauge-value" id="o2Value">--</div>
+                    </div>
+                    <div class="gauge-label">Oxygen (%)</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card card-camera">
+            <h2 class="card-title">&#x1F4F9; Camera Detection</h2>
+            <div class="camera-view" id="cameraView">
+                <div class="camera-placeholder"><span>No Feed</span></div>
+            </div>
+            <div class="camera-info">
+                <div class="info-row"><span class="info-label">Detected:</span><span class="info-value" id="camDetected">--</span></div>
+                <div class="info-row"><span class="info-label">Type:</span><span class="info-value" id="camType">--</span></div>
+                <div class="info-row"><span class="info-label">State:</span><span class="info-value badge" id="camState">--</span></div>
+                <div class="info-row">
+                    <span class="info-label">Motion:</span>
+                    <div class="progress-bar"><div class="progress-fill" id="motionBar"></div></div>
+                    <span class="info-value" id="motionValue">0%</span>
+                </div>
+                <div class="info-row"><span class="info-label">Crying:</span><span class="info-value" id="camCrying">--</span></div>
+                <div class="info-row"><span class="info-label">Panting:</span><span class="info-value" id="camPanting">--</span></div>
+                <div class="info-row"><span class="info-label">Confidence:</span><span class="info-value" id="camConfidence">--</span></div>
+            </div>
+        </div>
+
+        <div class="card card-seat">
+            <h2 class="card-title">&#x1FA91; Seat Occupancy</h2>
+            <div class="car-layout">
+                <div class="car-body">
+                    <div class="seat-row">
+                        <div class="seat" id="seatFL"><span class="seat-label">FL</span><span class="seat-pressure" id="seatFLval">0</span></div>
+                        <div class="steering">&#x1F6DE;</div>
+                        <div class="seat" id="seatFR"><span class="seat-label">FR</span><span class="seat-pressure" id="seatFRval">0</span></div>
+                    </div>
+                    <div class="seat-row">
+                        <div class="seat" id="seatRL"><span class="seat-label">RL</span><span class="seat-pressure" id="seatRLval">0</span></div>
+                        <div class="seat-middle"></div>
+                        <div class="seat" id="seatRR"><span class="seat-label">RR</span><span class="seat-pressure" id="seatRRval">0</span></div>
+                    </div>
+                </div>
+            </div>
+            <div class="vehicle-status">
+                <div class="status-chip" id="statusEngine">Engine Off</div>
+                <div class="status-chip" id="statusDoors">Locked</div>
+                <div class="status-chip" id="statusWindows">Closed</div>
+                <div class="status-chip" id="statusAC">AC Off</div>
+            </div>
+        </div>
+
+        <div class="card card-risk">
+            <h2 class="card-title">&#x1F9E0; AI Risk Assessment</h2>
+            <div class="risk-breakdown">
+                <div class="risk-bar-item">
+                    <span class="risk-bar-label">Cabin Temperature</span>
+                    <div class="risk-bar"><div class="risk-bar-fill" id="riskTemp"></div></div>
+                    <span class="risk-bar-value" id="riskTempVal">0</span>
+                </div>
+                <div class="risk-bar-item">
+                    <span class="risk-bar-label">Air Quality</span>
+                    <div class="risk-bar"><div class="risk-bar-fill" id="riskAir"></div></div>
+                    <span class="risk-bar-value" id="riskAirVal">0</span>
+                </div>
+                <div class="risk-bar-item">
+                    <span class="risk-bar-label">Thermal Imaging</span>
+                    <div class="risk-bar"><div class="risk-bar-fill" id="riskThermal"></div></div>
+                    <span class="risk-bar-value" id="riskThermalVal">0</span>
+                </div>
+                <div class="risk-bar-item">
+                    <span class="risk-bar-label">Behavioral Analysis</span>
+                    <div class="risk-bar"><div class="risk-bar-fill" id="riskBehavior"></div></div>
+                    <span class="risk-bar-value" id="riskBehaviorVal">0</span>
+                </div>
+            </div>
+            <div class="risk-meta">
+                <div class="meta-item"><span class="meta-label">Occupancy Confidence</span><span class="meta-value" id="occConfidence">0%</span></div>
+                <div class="meta-item"><span class="meta-label">Est. Danger In</span><span class="meta-value" id="dangerTime">--</span></div>
+                <div class="meta-item"><span class="meta-label">Action Required</span><span class="meta-value badge" id="actionRequired">None</span></div>
+            </div>
+        </div>
+
+        <div class="card card-alerts">
+            <h2 class="card-title">&#x1F514; Alerts &amp; Recommendations</h2>
+            <div class="risk-factors" id="riskFactors"><p class="empty-state">No risk factors detected.</p></div>
+            <h3 class="sub-title">Recommendations</h3>
+            <div class="recommendations" id="recommendations"><p class="empty-state">System monitoring.</p></div>
+            <h3 class="sub-title">Alert History</h3>
+            <div class="alert-log" id="alertLog"><p class="empty-state">No alerts yet.</p></div>
+        </div>
+    </main>
+
+    <footer class="footer">
+        <span>AutoGuardian Grid v1.0 - Hackathon 2026</span>
+        <span>SafeRide Guardian: AI-Driven Sensor Fusion for Child &amp; Pet Safety</span>
+    </footer>
+
+    <script src="/static/js/app.js"></script>
+</body>
+</html>

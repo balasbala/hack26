@@ -47,16 +47,22 @@ async function applyScenario() {
 }
 
 async function startAll() {
-    // 1. Apply scenario
-    await applyScenario();
-
-    // 2. Start video if not simulator
     const source = document.getElementById('videoSourceSelect').value;
-    if (source !== 'simulator') {
+
+    if (source === 'simulator') {
+        // Manual mode: use selected scenario/occupant/seat
+        await applyScenario();
+    } else {
+        // Video mode: AI auto-detect, set scenario to warming with occupant
+        await fetch('/api/scenario', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ scenario: 'warming', occupant_type: 'child', occupant_seat: 'rear_left' })
+        });
         await startVideoProcessing();
     }
 
-    // 3. Start simulation
+    // Start simulation
     await fetch('/api/simulation/start', { method: 'POST' });
     document.getElementById('btnStart').disabled = true;
     document.getElementById('btnStop').disabled = false;
@@ -112,8 +118,8 @@ document.getElementById('videoFileInput').addEventListener('change', async (e) =
         const resp = await fetch('/api/video/upload', { method: 'POST', body: formData });
         const data = await resp.json();
         if (resp.ok) {
-            statusEl.textContent = 'Uploaded: ' + data.filename + ' (' + data.size_mb + ' MB)';
-            refreshVideoList();
+            window._uploadedVideoPath = data.path;
+            statusEl.textContent = data.filename + ' (' + data.size_mb + ' MB)';
         } else {
             statusEl.textContent = 'Error: ' + (data.error || data.message);
         }
@@ -122,37 +128,28 @@ document.getElementById('videoFileInput').addEventListener('change', async (e) =
     }
 });
 
-async function refreshVideoList() {
-    try {
-        const resp = await fetch('/api/video/list');
-        const data = await resp.json();
-        const select = document.getElementById('uploadedVideoSelect');
-        select.innerHTML = '<option value="">-- Select video --</option>';
-
-        (data.uploads || []).forEach(v => {
-            const opt = document.createElement('option');
-            opt.value = v.path;
-            opt.textContent = '[Upload] ' + v.name + ' (' + v.size_mb + ' MB)';
-            select.appendChild(opt);
-        });
-        (data.demos || []).forEach(v => {
-            const opt = document.createElement('option');
-            opt.value = v.path;
-            opt.textContent = '[Demo] ' + v.name + ' (' + v.size_mb + ' MB)';
-            select.appendChild(opt);
-        });
-    } catch (err) {
-        console.error('Failed to list videos:', err);
-    }
-}
 
 document.getElementById('videoSourceSelect').addEventListener('change', (e) => {
-    const val = e.target.value;
-    const uploadGroup = document.getElementById('uploadGroup');
-    const selectGroup = document.getElementById('videoSelectGroup');
-    if (uploadGroup) uploadGroup.style.display = (val === 'upload') ? '' : 'none';
-    if (selectGroup) selectGroup.style.display = (val === 'upload') ? '' : 'none';
+    updateControlVisibility();
 });
+
+function updateControlVisibility() {
+    const source = document.getElementById('videoSourceSelect').value;
+    const isSimulator = (source === 'simulator');
+    const isUpload = (source === 'upload');
+
+    // Show scenario/occupant/seat only for simulator
+    document.getElementById('simDivider').style.display = isSimulator ? '' : 'none';
+    document.getElementById('simScenario').style.display = isSimulator ? '' : 'none';
+    document.getElementById('simOccupant').style.display = isSimulator ? '' : 'none';
+    document.getElementById('simSeat').style.display = isSimulator ? '' : 'none';
+
+    // Show upload only for uploaded video
+    document.getElementById('uploadGroup').style.display = isUpload ? '' : 'none';
+
+    // Show AI badge for non-simulator modes
+    document.getElementById('aiBadge').style.display = isSimulator ? 'none' : '';
+}
 
 async function startVideoProcessing() {
     const source = document.getElementById('videoSourceSelect').value;
@@ -174,13 +171,12 @@ async function startVideoProcessing() {
     let config = { occupant_type: occupant };
 
     if (source === 'upload') {
-        const selectedPath = document.getElementById('uploadedVideoSelect').value;
-        if (!selectedPath) {
-            statusEl.textContent = 'Select a video first';
+        if (!window._uploadedVideoPath) {
+            statusEl.textContent = 'Choose a file first';
             return;
         }
         config.source = 'file';
-        config.path = selectedPath;
+        config.path = window._uploadedVideoPath;
     } else if (source === 'demo') {
         config.source = 'demo';
     } else if (source === 'webcam') {
@@ -525,5 +521,5 @@ function escapeHtml(text) {
 // --- Init ---
 document.addEventListener('DOMContentLoaded', () => {
     connectWebSocket();
-    refreshVideoList();
+    updateControlVisibility();
 });

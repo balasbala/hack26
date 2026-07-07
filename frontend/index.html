@@ -48,38 +48,12 @@
     <!-- Unified Control Bar -->
     <section class="controls-section">
         <div class="control-group">
-            <label>Scenario</label>
-            <select id="scenarioSelect">
-                <option value="normal">Normal (Empty Car)</option>
-                <option value="occupied_safe">Occupied - Safe (AC On)</option>
-                <option value="warming">Warming - Gradual Danger</option>
-                <option value="critical">Critical - Emergency</option>
-            </select>
-        </div>
-        <div class="control-group">
-            <label>Occupant</label>
-            <select id="occupantSelect">
-                <option value="">None</option>
-                <option value="child">Child</option>
-                <option value="pet">Pet (Dog)</option>
-            </select>
-        </div>
-        <div class="control-group">
-            <label>Seat</label>
-            <select id="seatSelect">
-                <option value="rear_left">Rear Left</option>
-                <option value="rear_right">Rear Right</option>
-                <option value="front_right">Front Right</option>
-            </select>
-        </div>
-        <div class="control-divider"></div>
-        <div class="control-group">
             <label>Video Source</label>
             <select id="videoSourceSelect">
-                <option value="simulator">Simulator (No Video)</option>
-                <option value="upload">Uploaded Video</option>
+                <option value="webcam" selected>Webcam / USB Camera</option>
                 <option value="demo">Demo Videos Folder</option>
-                <option value="webcam">Webcam / USB Camera</option>
+                <option value="upload">Uploaded Video</option>
+                <option value="simulator">Simulator (No Video)</option>
             </select>
         </div>
         <div class="control-group" id="uploadGroup" style="display:none;">
@@ -90,11 +64,34 @@
                 <span class="upload-status" id="uploadStatus"></span>
             </div>
         </div>
-        <div class="control-group" id="videoSelectGroup" style="display:none;">
-            <label>Video File</label>
-            <select id="uploadedVideoSelect">
-                <option value="">-- Select video --</option>
+        <div class="control-divider" id="simDivider" style="display:none;"></div>
+        <div class="control-group" id="simScenario" style="display:none;">
+            <label>Scenario</label>
+            <select id="scenarioSelect">
+                <option value="normal">Normal (Empty Car)</option>
+                <option value="occupied_safe">Occupied - Safe (AC On)</option>
+                <option value="warming">Warming - Gradual Danger</option>
+                <option value="critical">Critical - Emergency</option>
             </select>
+        </div>
+        <div class="control-group" id="simOccupant" style="display:none;">
+            <label>Occupant</label>
+            <select id="occupantSelect">
+                <option value="">None</option>
+                <option value="child">Child</option>
+                <option value="pet">Pet (Dog)</option>
+            </select>
+        </div>
+        <div class="control-group" id="simSeat" style="display:none;">
+            <label>Seat</label>
+            <select id="seatSelect">
+                <option value="rear_left">Rear Left</option>
+                <option value="rear_right">Rear Right</option>
+                <option value="front_right">Front Right</option>
+            </select>
+        </div>
+        <div class="control-group ai-badge-group" id="aiBadge">
+            <span class="ai-auto-badge">&#x1F9E0; AI Auto-Detect</span>
         </div>
         <div class="control-buttons">
             <button class="btn btn-success" id="btnStart" onclick="startAll()">&#9654; Start</button>

@@ -81,47 +81,45 @@
 
     <!-- Video Input Section -->
     <section class="video-controls-section">
-        <h2 class="section-title">&#x1F3A5; Video Input Source</h2>
-        <div class="video-controls-grid">
-            <div class="video-control-card">
-                <h3>Upload Video</h3>
-                <p class="hint">Upload a video of car interior for AI analysis</p>
-                <div class="upload-area" id="uploadArea">
-                    <input type="file" id="videoFileInput" accept="video/*" hidden>
-                    <button class="btn btn-primary" onclick="document.getElementById('videoFileInput').click()">Choose Video File</button>
-                    <span class="upload-status" id="uploadStatus"></span>
+        <div class="video-unified-panel">
+            <h2 class="section-title">&#x1F3A5; Video Input</h2>
+            <div class="video-unified-row">
+                <div class="vu-group">
+                    <label>Source</label>
+                    <select id="videoSourceSelect" class="video-source-select">
+                        <option value="simulator">Sensor Simulator (No Video)</option>
+                        <option value="upload">Uploaded Video</option>
+                        <option value="demo">Demo Videos Folder</option>
+                        <option value="webcam">Webcam / USB Camera</option>
+                    </select>
                 </div>
-            </div>
-            <div class="video-control-card">
-                <h3>Video Source</h3>
-                <p class="hint">Select input source for analysis</p>
-                <select id="videoSourceSelect" class="video-source-select">
-                    <option value="simulator">Sensor Simulator (No Video)</option>
-                    <option value="upload">Uploaded Video</option>
-                    <option value="demo">Demo Videos Folder</option>
-                    <option value="webcam">Webcam / USB Camera</option>
-                </select>
-                <select id="uploadedVideoSelect" class="video-source-select" style="display:none; margin-top:8px;">
-                    <option value="">-- Select uploaded video --</option>
-                </select>
-                <div class="video-type-select" style="margin-top:8px;">
-                    <label>Occupant Type:</label>
-                    <select id="videoOccupantType">
+                <div class="vu-group" id="videoSelectGroup" style="display:none;">
+                    <label>Video File</label>
+                    <select id="uploadedVideoSelect" class="video-source-select">
+                        <option value="">-- Select video --</option>
+                    </select>
+                </div>
+                <div class="vu-group">
+                    <label>Upload</label>
+                    <div class="vu-upload">
+                        <input type="file" id="videoFileInput" accept="video/*" hidden>
+                        <button class="btn btn-sm btn-primary" onclick="document.getElementById('videoFileInput').click()">Choose File</button>
+                        <span class="upload-status" id="uploadStatus"></span>
+                    </div>
+                </div>
+                <div class="vu-group">
+                    <label>Occupant</label>
+                    <select id="videoOccupantType" class="video-source-select">
                         <option value="child">Child</option>
                         <option value="pet">Pet</option>
                         <option value="unknown">Unknown</option>
                     </select>
                 </div>
-            </div>
-            <div class="video-control-card">
-                <h3>Controls</h3>
-                <p class="hint">Start/stop video analysis</p>
-                <div class="video-btn-group">
+                <div class="vu-group vu-buttons">
                     <button class="btn btn-success" id="btnVideoStart" onclick="startVideoProcessing()">&#9654; Start Video</button>
-                    <button class="btn btn-danger" id="btnVideoStop" onclick="stopVideoProcessing()" disabled>&#9632; Stop Video</button>
-                    <button class="btn btn-primary" onclick="refreshVideoList()">&#x21BB; Refresh List</button>
+                    <button class="btn btn-danger" id="btnVideoStop" onclick="stopVideoProcessing()" disabled>&#9632; Stop</button>
                 </div>
-                <div class="video-status" id="videoStatus">Video: Idle</div>
+                <div class="vu-status" id="videoStatus">Idle</div>
             </div>
         </div>
     </section>

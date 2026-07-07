@@ -120,8 +120,10 @@ async function refreshVideoList() {
 
 document.getElementById('videoSourceSelect').addEventListener('change', (e) => {
     const val = e.target.value;
-    const uploadSelect = document.getElementById('uploadedVideoSelect');
-    uploadSelect.style.display = (val === 'upload') ? 'block' : 'none';
+    const selectGroup = document.getElementById('videoSelectGroup');
+    if (selectGroup) {
+        selectGroup.style.display = (val === 'upload') ? '' : 'none';
+    }
 });
 
 async function startVideoProcessing() {

@@ -1,6 +1,7 @@
 """
 Sensor Simulator for AutoGuardian Grid
 Simulates: Temperature, Humidity, CO2/Oxygen, Seat Pressure, Thermal Imaging
+Supports child/pet, driver-safety and personal (women) safety scenarios.
 """
 
 import random
@@ -16,6 +17,14 @@ class Scenario(str, Enum):
     WARMING = "warming"
     CRITICAL = "critical"
     OCCUPIED_SAFE = "occupied_safe"
+    # Driver safety
+    DRIVER_ALERT = "driver_alert"
+    DRIVER_DROWSY = "driver_drowsy"
+    DRIVER_SLEEPING = "driver_sleeping"
+    DRIVER_UNATTENDED = "driver_unattended"
+    # Personal (women) safety
+    WOMEN_SAFE = "women_safe"
+    WOMEN_DISTRESS = "women_distress"
 
 
 @dataclass
@@ -63,6 +72,8 @@ class SensorSimulator:
         self.tick = 0
         self.start_time = time.time()
 
+        sc = self.scenario.value
+
         if occupant_type == "child":
             self._occupant_present = True
             self._occupant_weight = random.uniform(10, 25)
@@ -73,6 +84,24 @@ class SensorSimulator:
             self._occupant_present = False
             self._occupant_weight = 0.0
 
+        # Driver / personal-safety scenarios override occupant + environment
+        if sc.startswith("driver"):
+            self._occupant_type = "driver"
+            if self.scenario == Scenario.DRIVER_UNATTENDED:
+                self._occupant_present = False
+                self._occupant_weight = 0.0
+            else:
+                self._occupant_present = True
+                self._occupant_weight = random.uniform(65, 85)
+                self._occupant_seat = "front_left"
+        elif sc.startswith("women"):
+            self._occupant_type = "person"
+            self._occupant_present = True
+            self._occupant_weight = random.uniform(50, 70)
+            if self._occupant_seat not in ("rear_left", "rear_right", "front_right"):
+                self._occupant_seat = "rear_left"
+
+        # Environment baselines
         if self.scenario == Scenario.NORMAL:
             self._base_temp = random.uniform(22, 28)
             self._base_humidity = random.uniform(40, 55)
@@ -88,6 +117,11 @@ class SensorSimulator:
         elif self.scenario == Scenario.OCCUPIED_SAFE:
             self._base_temp = random.uniform(22, 26)
             self._base_humidity = random.uniform(40, 50)
+            self._base_co2 = 400
+        else:
+            # Driver / women scenarios: normal cabin environment
+            self._base_temp = random.uniform(22, 28)
+            self._base_humidity = random.uniform(40, 55)
             self._base_co2 = 400
 
     def _noise(self, amplitude=1.0):
@@ -162,10 +196,15 @@ class SensorSimulator:
             data.thermal_hotspot_detected = False
             data.thermal_hotspot_count = 0
 
-        data.engine_running = False
+        sc = self.scenario.value
+        driver_mode = sc.startswith("driver")
+        women_mode = sc.startswith("women")
+
+        # Driver scenarios: engine running (vehicle in use); women rides too
+        data.engine_running = driver_mode or women_mode
         data.doors_locked = self.scenario != Scenario.OCCUPIED_SAFE
         data.windows_closed = self.scenario != Scenario.OCCUPIED_SAFE
-        data.ac_running = self.scenario == Scenario.OCCUPIED_SAFE
+        data.ac_running = (self.scenario == Scenario.OCCUPIED_SAFE) or driver_mode or women_mode
 
         if data.cabin_temp_c > 26:
             data.heat_index = self._calc_heat_index(data.cabin_temp_c, data.humidity_pct)

@@ -1,4 +1,4 @@
-# AutoGuardian Grid - Setup and Usage Guide
+# AI Powered Vehicle Safety System - Setup and Usage Guide
 
 ## Prerequisites
 
@@ -29,7 +29,7 @@ python main.py
 You should see the following message:
 
 ```
-Uvicorn running on http://0.0.0.0:8000
+Uvicorn running on http://0.0.0.0:8001
 ```
 
 ### 3. Access the Dashboard
@@ -37,7 +37,7 @@ Uvicorn running on http://0.0.0.0:8000
 Open your web browser and navigate to the dashboard on any device connected to the same network:
 
 ```
-http://<your-pi-ip>:8000
+http://<your-pi-ip>:8001
 ```
 
 To find your device's IP address, run:
@@ -78,6 +78,22 @@ Video analysis mode uses real AI detection for more accurate results:
 
 ---
 
+### Safety Monitoring (Always On)
+
+All four safety checks run **simultaneously** every frame using the AI model -
+no mode selection is needed:
+
+1. **Child & Pet** - child/pet left in the vehicle (heat, air quality, distress).
+2. **Driver Safety** - driver **drowsiness / sleeping** and **unattended driver**.
+3. **Women Safety** - personal-safety threats (struggle / harassment / molestation).
+
+The dashboard shows dedicated cards for **Child & Pet Risk**, **Driver Safety**
+and **Women Safety** at all times. The most severe module drives the top risk
+banner and the alert log. Everything works in both **Simulator** and
+**Video Analysis** modes; in Video Analysis mode all checks are driven by the
+on-device AI face/behaviour analysis.
+
+
 ## Stopping the Application
 
 To stop the application, either:
@@ -112,4 +128,4 @@ If the server fails to start, ensure:
 
 - The virtual environment is properly activated
 - All dependencies are installed (`pip install -r requirements.txt`)
-- Port 8000 is available and not in use
+- Port 8001 is available and not in use

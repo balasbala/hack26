@@ -1,5 +1,6 @@
 """
 Camera-based motion/distress detection simulator.
+Supports child/pet safety plus driver-safety and personal (women) safety modes.
 """
 
 import random
@@ -21,6 +22,8 @@ class OccupantType(str, Enum):
     NONE = "none"
     CHILD = "child"
     PET = "pet"
+    DRIVER = "driver"
+    PERSON = "person"
     UNKNOWN = "unknown"
 
 
@@ -38,6 +41,18 @@ class CameraDetection:
     panting_detected: bool = False
     confidence: float = 0.0
     frame_analyzed: int = 0
+
+    # Extended signals for driver / personal-safety analysis
+    eyes_closed_duration: float = 0.0
+    head_drooped: bool = False
+    yawning: bool = False
+    mouth_open_wide: bool = False
+    blink_rate: float = 0.0
+    is_struggling: bool = False
+    struggling_confidence: float = 0.0
+    distress_level: float = 0.0
+    multiple_occupants: bool = False
+    aggression_level: float = 0.0
 
     def to_dict(self):
         return asdict(self)
@@ -63,6 +78,12 @@ class CameraSimulator:
         det = CameraDetection()
         det.timestamp = time.time()
         det.frame_analyzed = self._tick
+
+        # Driver-safety and women-safety scenarios are driven by scenario name
+        if self._scenario.startswith("driver"):
+            return self._simulate_driver(det, elapsed_min)
+        if self._scenario.startswith("women"):
+            return self._simulate_women(det, elapsed_min)
 
         if not self._occupant_type or self._occupant_type == "none":
             det.occupant_detected = False
@@ -152,3 +173,85 @@ class CameraSimulator:
                 det.occupant_state = "unconscious"
                 det.motion_level = random.uniform(0, 8)
                 det.panting_detected = False
+
+    def _simulate_driver(self, det, elapsed_min):
+        det.occupant_type = "driver"
+        sc = self._scenario
+
+        if sc == "driver_unattended":
+            det.occupant_detected = False
+            det.face_visible = False
+            det.occupant_state = "none"
+            det.confidence = random.uniform(0.0, 0.05)
+            return det
+
+        det.occupant_detected = True
+        det.face_visible = True
+        det.confidence = random.uniform(0.85, 0.98)
+
+        if sc == "driver_alert":
+            det.occupant_state = "calm"
+            det.motion_level = random.uniform(10, 30)
+            det.blink_rate = random.uniform(8, 18)
+            det.eyes_open = True
+            det.eyes_closed_duration = 0.0
+            det.head_drooped = False
+            det.yawning = random.random() > 0.92
+        elif sc == "driver_drowsy":
+            det.occupant_state = "restless"
+            det.motion_level = random.uniform(5, 20)
+            det.blink_rate = random.uniform(24, 40)
+            det.eyes_closed_duration = round(random.uniform(0.8, 2.2), 1)
+            det.eyes_open = det.eyes_closed_duration < 1.0
+            det.yawning = random.random() > 0.45
+            det.head_drooped = random.random() > 0.6
+        elif sc == "driver_sleeping":
+            det.occupant_state = "unconscious"
+            det.motion_level = random.uniform(0, 6)
+            det.blink_rate = random.uniform(0, 3)
+            det.eyes_open = False
+            det.eyes_closed_duration = round(3.0 + min(elapsed_min * 4, 20) + random.uniform(0, 0.5), 1)
+            det.head_drooped = True
+            det.yawning = False
+
+        return det
+
+    def _simulate_women(self, det, elapsed_min):
+        det.occupant_type = "person"
+        det.occupant_detected = True
+        det.face_visible = True
+        det.confidence = random.uniform(0.8, 0.97)
+        sc = self._scenario
+
+        if sc == "women_safe":
+            det.occupant_state = "calm"
+            det.motion_level = random.uniform(5, 25)
+            det.distress_level = random.uniform(0, 10)
+            det.multiple_occupants = False
+            det.aggression_level = random.uniform(0, 5)
+            det.is_struggling = False
+            det.mouth_open_wide = False
+            det.crying_detected = False
+        elif sc == "women_distress":
+            if elapsed_min < 1:
+                det.occupant_state = "restless"
+                det.motion_level = random.uniform(40, 60)
+                det.distress_level = random.uniform(35, 55)
+                det.multiple_occupants = True
+                det.aggression_level = random.uniform(30, 50)
+                det.is_struggling = random.random() > 0.4
+                det.struggling_confidence = random.uniform(0.4, 0.7)
+                det.mouth_open_wide = random.random() > 0.6
+                det.crying_detected = random.random() > 0.5
+            else:
+                det.occupant_state = "distressed"
+                det.motion_level = random.uniform(70, 95)
+                det.distress_level = random.uniform(70, 95)
+                det.multiple_occupants = True
+                det.aggression_level = random.uniform(60, 90)
+                det.is_struggling = True
+                det.struggling_confidence = random.uniform(0.7, 0.95)
+                det.mouth_open_wide = random.random() > 0.3
+                det.crying_detected = True
+
+        return det

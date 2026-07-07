@@ -2,6 +2,10 @@
 AutoGuardian Grid - Main Server
 FastAPI backend with WebSocket for real-time sensor + video data streaming.
 Video processing runs in a thread pool to avoid blocking the event loop.
+
+All four safety checks run simultaneously every frame off the AI model:
+  Child & Pet (thermal/air/behaviour), Driver (drowsiness/unattended),
+  Women (harassment/molestation). The most severe becomes the primary alert.
 """
 
 import asyncio
@@ -20,16 +24,22 @@ from sensors.simulator import SensorSimulator
 from sensors.camera import CameraSimulator
 from sensors.video_processor import VideoProcessor
 from ai_engine.fusion import SensorFusionEngine
+from ai_engine.safety_analyzer import DriverSafetyAnalyzer, WomenSafetyAnalyzer
 from alerts.notifier import AlertManager
 
 sensor_sim = SensorSimulator()
 camera_sim = CameraSimulator()
 video_proc = VideoProcessor()
 fusion_engine = SensorFusionEngine()
+driver_analyzer = DriverSafetyAnalyzer()
+women_analyzer = WomenSafetyAnalyzer()
 alert_manager = AlertManager()
 connected_clients = set()
 simulation_running = False
 video_mode = False
+
+# Severity ordering used to pick the primary (most dangerous) module.
+_LEVEL_RANK = {"safe": 0, "low": 1, "moderate": 2, "high": 3, "critical": 4}
 
 # Thread pool for CPU-heavy video processing (avoids blocking async loop)
 _executor = ThreadPoolExecutor(max_workers=2)
@@ -52,7 +62,7 @@ async def lifespan(app):
     _executor.shutdown(wait=False)
 
 
-app = FastAPI(title="AutoGuardian Grid", version="2.0.0", lifespan=lifespan)
+app = FastAPI(title="AI Powered Vehicle Safety System", version="2.3.0", lifespan=lifespan)
 
 frontend_dir = BASE_DIR / "frontend"
 app.mount("/static", StaticFiles(directory=str(frontend_dir)), name="static")
@@ -66,8 +76,8 @@ async def serve_dashboard():
 @app.get("/api/status")
 async def get_status():
     return {
-        "system": "AutoGuardian Grid",
-        "version": "2.0.0",
+        "system": "AI Powered Vehicle Safety System",
+        "version": "2.3.0",
         "simulation_running": simulation_running,
         "video_mode": video_mode,
         "video_running": video_proc.is_running,
@@ -83,6 +93,8 @@ async def set_scenario(config: dict):
     occupant_seat = config.get("occupant_seat", "rear_left")
     sensor_sim.set_scenario(scenario, occupant_type=occupant_type, occupant_seat=occupant_seat)
     camera_sim.configure(occupant_type=occupant_type, scenario=scenario)
+    driver_analyzer.reset()
+    women_analyzer.reset()
     alert_manager.clear()
     return {"status": "ok", "scenario": scenario, "occupant_type": occupant_type}
 
@@ -107,6 +119,21 @@ async def stop_simulation():
     return {"status": "simulation stopped"}
 
 
+@app.post("/api/reset")
+async def reset_all():
+    """Full reset - called on every page load so a refresh clears everything."""
+    global simulation_running, video_mode
+    simulation_running = False
+    video_mode = False
+    video_proc.stop()
+    sensor_sim.set_scenario("normal", occupant_type=None)
+    camera_sim.configure(occupant_type=None, scenario="normal")
+    driver_analyzer.reset()
+    women_analyzer.reset()
+    alert_manager.clear()
+    return {"status": "reset"}
+
+
 # --- Video Processing Endpoints ---
 
 @app.post("/api/video/upload")
@@ -116,7 +143,7 @@ async def upload_video(file: UploadFile = File(...), occupant_type: str = Form("
     if ext not in allowed_ext:
         return JSONResponse({"error": "Invalid file type: " + ext}, status_code=400)
 
-    safe_name = "".join(c for c in file.filename if c.isalnum() or c in ('.','-','_')).strip()
+    safe_name = "".join(c for c in file.filename if c.isalnum() or c in ('.', '-', '_')).strip()
     if not safe_name:
         safe_name = "video_" + str(int(time.time())) + ext
     save_path = UPLOAD_DIR / safe_name
@@ -190,11 +217,36 @@ def _process_video_sync():
     return video_proc.process_frame()
 
 
-def _process_sensor_sync():
-    """Read sensors + camera simulator (light CPU)."""
-    sensor_data = sensor_sim.read()
-    cam_result = camera_sim.analyze_frame()
-    return sensor_data, cam_result
+def _estimate_seat_from_camera(sensor_dict, camera_data):
+    """When no seat pressure sensor is available (live camera / uploaded video),
+    derive seat occupancy from the AI camera detection. Returns the seat source
+    label and mutates sensor_dict seat_* values in place."""
+    seat_keys = ["seat_front_left", "seat_front_right", "seat_rear_left", "seat_rear_right"]
+    if not camera_data.get("occupant_detected"):
+        for k in seat_keys:
+            sensor_dict[k] = 0.0
+        return "none"
+
+    otype = camera_data.get("occupant_type", "unknown")
+    conf = camera_data.get("confidence", 0.6) or 0.6
+    motion = camera_data.get("motion_level", 0) or 0
+    # Estimated "virtual pressure" so the seat tab lights up as occupied
+    est = round(28 + conf * 30 + min(motion, 100) * 0.1, 1)
+
+    seat = "seat_front_left" if otype == "driver" else "seat_rear_left"
+    for k in seat_keys:
+        sensor_dict[k] = 0.0
+    sensor_dict[seat] = est
+    return "camera_estimated"
+
+
+def _pick_primary(candidates):
+    """Return (assessment_dict, subject) with the highest severity/score."""
+    def key(item):
+        a = item[0]
+        return (_LEVEL_RANK.get(a.get("risk_level", "safe"), 0),
+                a.get("overall_risk_score", 0))
+    return max(candidates, key=key)
 
 
 @app.websocket("/ws")
@@ -206,24 +258,52 @@ async def websocket_endpoint(websocket: WebSocket):
         while True:
             if simulation_running:
                 sensor_data = sensor_sim.read()
+                sensor_dict = sensor_data.to_dict()
 
                 if video_mode and video_proc.is_running:
-                    # Run video processing in thread pool — won't block event loop
+                    # AI video pipeline -- runs in thread pool, won't block loop
                     vid_analysis = await loop.run_in_executor(_executor, _process_video_sync)
                     camera_data = vid_analysis.to_dict()
                 else:
                     cam_result = camera_sim.analyze_frame()
                     camera_data = cam_result.to_dict()
 
-                risk = fusion_engine.assess(sensor_data.to_dict(), camera_data)
-                new_alerts = alert_manager.process_risk(risk.to_dict())
+                # Seat occupancy: use the seat pressure sensor when present; if it
+                # is unavailable (live camera / uploaded video), estimate seat
+                # occupancy from the AI camera detection.
+                seat_keys = ["seat_front_left", "seat_front_right",
+                             "seat_rear_left", "seat_rear_right"]
+                max_pressure = max(sensor_dict.get(k, 0) for k in seat_keys)
+                if video_mode and video_proc.is_running:
+                    seat_source = _estimate_seat_from_camera(sensor_dict, camera_data)
+                elif max_pressure > 5:
+                    seat_source = "pressure_sensor"
+                else:
+                    seat_source = "none"
+
+                # All safety modules run every frame off the same AI/camera data
+                risk = fusion_engine.assess(sensor_dict, camera_data)
+                driver_res = driver_analyzer.assess(camera_data, sensor_dict)
+                women_res = women_analyzer.assess(camera_data, sensor_dict)
+
+                # The most severe module drives the primary alert/banner
+                primary, subject = _pick_primary([
+                    (risk.to_dict(), "Occupant"),
+                    (driver_res.to_dict(), "Driver"),
+                    (women_res.to_dict(), "Person"),
+                ])
+                new_alerts = alert_manager.process_risk(primary, subject=subject)
 
                 payload = {
                     "type": "update",
                     "timestamp": time.time(),
-                    "sensors": sensor_data.to_dict(),
+                    "sensors": sensor_dict,
                     "camera": camera_data,
                     "risk": risk.to_dict(),
+                    "driver_safety": driver_res.to_dict(),
+                    "women_safety": women_res.to_dict(),
+                    "primary_subject": subject,
+                    "seat_source": seat_source,
                     "alerts": [a.to_dict() for a in new_alerts],
                     "alert_history": alert_manager.get_history(10),
                     "video_mode": video_mode,
@@ -240,5 +320,5 @@ async def websocket_endpoint(websocket: WebSocket):
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True,
+    uvicorn.run("main:app", host="0.0.0.0", port=8001, reload=True,
                 ws_ping_interval=30, ws_ping_timeout=30)

@@ -3,36 +3,23 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AutoGuardian Grid - Child & Pet Safety Monitor</title>
+    <title>AI Powered Vehicle Safety System</title>
     <link rel="stylesheet" href="/static/css/style.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 </head>
 <body>
-    <header class="header">
+    <header class="header risk-banner risk-safe" id="riskBanner">
         <div class="header-left">
             <div class="logo">
                 <span class="logo-icon">&#x1F6E1;</span>
                 <div>
                     <h1>AutoGuardian Grid</h1>
-                    <span class="subtitle">AI-Powered Child &amp; Pet Safety System</span>
+                    <span class="subtitle">AI-Powered Vehicle Safety System</span>
                 </div>
             </div>
         </div>
-        <div class="header-right">
-            <div class="connection-status" id="connStatus">
-                <span class="dot disconnected"></span>
-                <span>Disconnected</span>
-            </div>
-            <div class="mode-indicator" id="modeIndicator">
-                <span class="mode-badge sim">SIMULATOR</span>
-            </div>
-            <div class="sim-time" id="simTime">00:00</div>
-        </div>
-    </header>
-
-    <div class="risk-banner risk-safe" id="riskBanner">
-        <div class="risk-banner-content">
+        <div class="header-risk">
             <span class="risk-icon" id="riskIcon">&#x2705;</span>
             <div class="risk-info">
                 <span class="risk-label" id="riskLabel">SAFE</span>
@@ -43,17 +30,28 @@
                 <span class="risk-score-label">Risk Score</span>
             </div>
         </div>
-    </div>
+        <div class="header-right">
+            <div class="connection-status" id="connStatus">
+                <span class="dot disconnected"></span>
+                <span>Disconnected</span>
+            </div>
+            <div class="sim-time" id="simTime">00:00</div>
+            <button class="notif-bell" id="notifBell" onclick="toggleNotifications()" aria-label="Alerts and notifications" title="Alerts & Notifications">
+                <span class="notif-bell-icon">&#x1F514;</span>
+                <span class="notif-badge" id="notifBadge" style="display:none;">0</span>
+            </button>
+        </div>
+    </header>
 
     <!-- Unified Control Bar -->
     <section class="controls-section">
-        <div class="control-group">
+        <div class="control-group control-source">
             <label>Video Source</label>
-            <select id="videoSourceSelect">
-                <option value="webcam" selected>Webcam / USB Camera</option>
-                <option value="demo">Demo Videos Folder</option>
-                <option value="upload">Uploaded Video</option>
-                <option value="simulator">Simulator (No Video)</option>
+            <select id="videoSourceSelect" class="video-source-select">
+                <option value="webcam" selected>&#x1F4F7; Camera (Webcam / USB)</option>
+                <option value="demo">&#x1F3AC; Demo Videos</option>
+                <option value="upload">&#x2B06;&#xFE0F; Uploaded Video</option>
+                <option value="simulator">&#x1F9EA; Simulator (No Video)</option>
             </select>
         </div>
         <div class="control-group" id="uploadGroup" style="display:none;">
@@ -91,7 +89,7 @@
             </select>
         </div>
         <div class="control-group ai-badge-group" id="aiBadge">
-            <span class="ai-auto-badge">&#x1F9E0; AI Auto-Detect</span>
+            <span class="ai-auto-badge">&#x1F9E0; AI Auto-Detect (Child / Pet / Driver / Women)</span>
         </div>
         <div class="control-buttons">
             <button class="btn btn-success" id="btnStart" onclick="startAll()">&#9654; Start</button>
@@ -101,7 +99,7 @@
     </section>
 
     <main class="dashboard">
-        <!-- Camera / Video Feed - now larger and prominent -->
+        <!-- Live Video Analysis (first priority) - annotated feed + safety feed -->
         <div class="card card-video-feed">
             <h2 class="card-title">&#x1F4F9; Live Video Analysis</h2>
             <div class="video-display">
@@ -116,13 +114,41 @@
                         </div>
                     </div>
                 </div>
+                <!-- Safety Feed (replaces thermal view) -->
                 <div class="video-frame-container">
-                    <div class="video-label">Thermal View</div>
-                    <div class="video-frame" id="thermalFrame">
-                        <img id="thermalImg" alt="Thermal view">
-                        <div class="no-video-overlay" id="noThermalOverlay">
-                            <span>&#x1F321;</span>
-                            <p>Thermal view</p>
+                    <div class="video-label">Safety Feed</div>
+                    <div class="safety-feed" id="safetyFeed">
+                        <div class="sf-row" id="sfOccupancy">
+                            <span class="sf-icon">&#x1FA91;</span>
+                            <div class="sf-body">
+                                <span class="sf-title">Seat Occupancy</span>
+                                <span class="sf-detail" id="sfOccupancyDetail">No occupant detected</span>
+                            </div>
+                            <span class="sf-badge" id="sfOccupancyBadge">EMPTY</span>
+                        </div>
+                        <div class="sf-row" id="sfChild">
+                            <span class="sf-icon">&#x1F476;</span>
+                            <div class="sf-body">
+                                <span class="sf-title">Child &amp; Pet</span>
+                                <span class="sf-detail" id="sfChildDetail">No child/pet left behind</span>
+                            </div>
+                            <span class="sf-badge" id="sfChildBadge">SAFE</span>
+                        </div>
+                        <div class="sf-row" id="sfDriver">
+                            <span class="sf-icon">&#x1F9D1;&#x200D;&#x2708;&#xFE0F;</span>
+                            <div class="sf-body">
+                                <span class="sf-title">Driver</span>
+                                <span class="sf-detail" id="sfDriverDetail">Alert &amp; attentive</span>
+                            </div>
+                            <span class="sf-badge" id="sfDriverBadge">SAFE</span>
+                        </div>
+                        <div class="sf-row" id="sfWomen">
+                            <span class="sf-icon">&#x1F469;</span>
+                            <div class="sf-body">
+                                <span class="sf-title">Women Safety</span>
+                                <span class="sf-detail" id="sfWomenDetail">No concern detected</span>
+                            </div>
+                            <span class="sf-badge" id="sfWomenBadge">SAFE</span>
                         </div>
                     </div>
                 </div>
@@ -253,17 +279,23 @@
             <h2 class="card-title">&#x1FA91; Seat Occupancy</h2>
             <div class="car-layout">
                 <div class="car-body">
+                    <div class="car-hood">FRONT</div>
                     <div class="seat-row">
-                        <div class="seat" id="seatFL"><span class="seat-label">FL</span><span class="seat-pressure" id="seatFLval">0</span></div>
+                        <div class="seat" id="seatFL"><span class="seat-occupant" id="seatFLicon"></span><span class="seat-label">FL</span><span class="seat-pressure" id="seatFLval">0</span></div>
                         <div class="steering">&#x1F6DE;</div>
-                        <div class="seat" id="seatFR"><span class="seat-label">FR</span><span class="seat-pressure" id="seatFRval">0</span></div>
+                        <div class="seat" id="seatFR"><span class="seat-occupant" id="seatFRicon"></span><span class="seat-label">FR</span><span class="seat-pressure" id="seatFRval">0</span></div>
                     </div>
                     <div class="seat-row">
-                        <div class="seat" id="seatRL"><span class="seat-label">RL</span><span class="seat-pressure" id="seatRLval">0</span></div>
+                        <div class="seat" id="seatRL"><span class="seat-occupant" id="seatRLicon"></span><span class="seat-label">RL</span><span class="seat-pressure" id="seatRLval">0</span></div>
                         <div class="seat-middle"></div>
-                        <div class="seat" id="seatRR"><span class="seat-label">RR</span><span class="seat-pressure" id="seatRRval">0</span></div>
+                        <div class="seat" id="seatRR"><span class="seat-occupant" id="seatRRicon"></span><span class="seat-label">RR</span><span class="seat-pressure" id="seatRRval">0</span></div>
                     </div>
+                    <div class="car-trunk">REAR</div>
                 </div>
+            </div>
+            <div class="seat-legend">
+                <span class="legend-item"><span class="legend-swatch occupied"></span> Occupied</span>
+                <span class="legend-item"><span class="legend-swatch"></span> Empty</span>
             </div>
             <div class="vehicle-status">
                 <div class="status-chip" id="statusEngine">Engine Off</div>
@@ -271,11 +303,12 @@
                 <div class="status-chip" id="statusWindows">Closed</div>
                 <div class="status-chip" id="statusAC">AC Off</div>
             </div>
+            <div class="seat-source" id="seatSource">Occupancy source: --</div>
         </div>
 
-        <!-- AI Risk Assessment -->
+        <!-- Child & Pet Safety -->
         <div class="card card-risk">
-            <h2 class="card-title">&#x1F9E0; AI Risk Assessment</h2>
+            <h2 class="card-title">&#x1F476; Child &amp; Pet Safety</h2>
             <div class="risk-breakdown">
                 <div class="risk-bar-item">
                     <span class="risk-bar-label">Cabin Temperature</span>
@@ -288,7 +321,7 @@
                     <span class="risk-bar-value" id="riskAirVal">0</span>
                 </div>
                 <div class="risk-bar-item">
-                    <span class="risk-bar-label">Thermal Imaging</span>
+                    <span class="risk-bar-label">Suffocation Risk</span>
                     <div class="risk-bar"><div class="risk-bar-fill" id="riskThermal"></div></div>
                     <span class="risk-bar-value" id="riskThermalVal">0</span>
                 </div>
@@ -305,20 +338,77 @@
             </div>
         </div>
 
-        <!-- Alerts -->
-        <div class="card card-alerts">
-            <h2 class="card-title">&#x1F514; Alerts &amp; Recommendations</h2>
+        <!-- Driver Safety -->
+        <div class="card card-driver">
+            <h2 class="card-title">&#x1F9D1;&#x200D;&#x2708;&#xFE0F; Driver Safety</h2>
+            <div class="module-status" id="driverStatus">Driver alert and attentive</div>
+            <div class="risk-breakdown">
+                <div class="risk-bar-item">
+                    <span class="risk-bar-label">Drowsiness / Sleepiness</span>
+                    <div class="risk-bar"><div class="risk-bar-fill" id="drowsyBar"></div></div>
+                    <span class="risk-bar-value" id="drowsyVal">0</span>
+                </div>
+            </div>
+            <div class="module-metrics">
+                <div class="mm-item"><span class="mm-label">Eyes</span><span class="mm-value" id="driverEyes">--</span></div>
+                <div class="mm-item"><span class="mm-label">Yawning</span><span class="mm-value" id="driverYawn">--</span></div>
+                <div class="mm-item"><span class="mm-label">Head</span><span class="mm-value" id="driverHead">--</span></div>
+                <div class="mm-item"><span class="mm-label">Blinks/m</span><span class="mm-value" id="driverBlink">--</span></div>
+            </div>
+            <div class="module-chips" id="driverChips"></div>
+            <div class="risk-meta">
+                <div class="meta-item"><span class="meta-label">Risk Level</span><span class="meta-value badge" id="driverRiskBadge">SAFE</span></div>
+                <div class="meta-item"><span class="meta-label">Action Required</span><span class="meta-value badge" id="driverAction">None</span></div>
+            </div>
+        </div>
+
+        <!-- Women Safety -->
+        <div class="card card-women">
+            <h2 class="card-title">&#x1F469; Women Safety</h2>
+            <div class="module-status" id="womenStatus">No safety concern detected</div>
+            <div class="risk-breakdown">
+                <div class="risk-bar-item">
+                    <span class="risk-bar-label">Threat Level</span>
+                    <div class="risk-bar"><div class="risk-bar-fill" id="threatBar"></div></div>
+                    <span class="risk-bar-value" id="threatVal">0</span>
+                </div>
+                <div class="risk-bar-item">
+                    <span class="risk-bar-label">Aggression</span>
+                    <div class="risk-bar"><div class="risk-bar-fill" id="aggressionBar"></div></div>
+                    <span class="risk-bar-value" id="aggressionVal">0</span>
+                </div>
+            </div>
+            <div class="module-chips" id="womenChips"></div>
+            <div class="sos-row">
+                <span class="sos-badge" id="sosBadge">SOS STANDBY</span>
+            </div>
+            <div class="risk-meta">
+                <div class="meta-item"><span class="meta-label">Risk Level</span><span class="meta-value badge" id="womenRiskBadge">SAFE</span></div>
+                <div class="meta-item"><span class="meta-label">Action Required</span><span class="meta-value badge" id="womenAction">None</span></div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Notifications slide-out panel -->
+    <div class="notif-overlay" id="notifOverlay" onclick="closeNotifications()"></div>
+    <aside class="notif-panel" id="notifPanel" aria-hidden="true">
+        <div class="notif-panel-header">
+            <h2>&#x1F514; Alerts &amp; Recommendations</h2>
+            <button class="notif-close" onclick="closeNotifications()" aria-label="Close">&times;</button>
+        </div>
+        <div class="notif-panel-body">
+            <h3 class="sub-title">Risk Factors</h3>
             <div class="risk-factors" id="riskFactors"><p class="empty-state">No risk factors detected.</p></div>
             <h3 class="sub-title">Recommendations</h3>
             <div class="recommendations" id="recommendations"><p class="empty-state">System monitoring.</p></div>
             <h3 class="sub-title">Alert History</h3>
             <div class="alert-log" id="alertLog"><p class="empty-state">No alerts yet.</p></div>
         </div>
-    </main>
+    </aside>
 
     <footer class="footer">
-        <span>AutoGuardian Grid v2.0 - Hackathon 2026</span>
-        <span>SafeRide Guardian: AI-Driven Sensor Fusion for Child &amp; Pet Safety</span>
+        <span>AI Powered Vehicle Safety System v2.4 - Hackathon 2026</span>
+        <span>SafeRide Guardian: AI-Driven Sensor Fusion for Child, Pet, Driver &amp; Women Safety</span>
     </footer>
 
     <script src="/static/js/app.js"></script>

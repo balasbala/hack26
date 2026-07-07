@@ -1,4 +1,5 @@
-/* AutoGuardian Grid - Dashboard Controller v2.0 with Video Processing */
+/* AutoGuardian Grid - Dashboard Controller v2.2
+   All safety checks (Child, Pet, Driver, Women) run simultaneously off the AI model. */
 
 let ws = null;
 let simStartTime = null;
@@ -6,6 +7,57 @@ let simTimerInterval = null;
 let isVideoMode = false;
 
 const GAUGE_CIRCUMFERENCE = 2 * Math.PI * 52;
+
+// --- Notifications ---
+let notifPanelOpen = false;
+let notifUnread = 0;
+let notifLastCount = 0;
+
+function toggleNotifications() {
+    notifPanelOpen ? closeNotifications() : openNotifications();
+}
+
+function openNotifications() {
+    notifPanelOpen = true;
+    document.getElementById('notifPanel').classList.add('open');
+    document.getElementById('notifOverlay').classList.add('open');
+    document.getElementById('notifPanel').setAttribute('aria-hidden', 'false');
+    notifUnread = 0;
+    renderNotifBadge();
+}
+
+function closeNotifications() {
+    notifPanelOpen = false;
+    document.getElementById('notifPanel').classList.remove('open');
+    document.getElementById('notifOverlay').classList.remove('open');
+    document.getElementById('notifPanel').setAttribute('aria-hidden', 'true');
+}
+
+function renderNotifBadge() {
+    const badge = document.getElementById('notifBadge');
+    const bell = document.getElementById('notifBell');
+    if (!badge || !bell) return;
+    if (notifUnread > 0) {
+        badge.textContent = notifUnread > 99 ? '99+' : notifUnread;
+        badge.style.display = '';
+        bell.classList.add('has-unread');
+    } else {
+        badge.style.display = 'none';
+        bell.classList.remove('has-unread');
+    }
+}
+
+function trackNotifications(alerts) {
+    const count = alerts ? alerts.length : 0;
+    // New alerts appear at the front of the history; count the delta as unread
+    if (count > notifLastCount && !notifPanelOpen) {
+        notifUnread += (count - notifLastCount);
+        renderNotifBadge();
+    }
+    notifLastCount = count;
+}
+
+
 
 // --- WebSocket ---
 function connectWebSocket() {
@@ -50,19 +102,19 @@ async function startAll() {
     const source = document.getElementById('videoSourceSelect').value;
 
     if (source === 'simulator') {
-        // Manual mode: use selected scenario/occupant/seat
         await applyScenario();
     } else {
-        // Video mode: AI auto-detect, set scenario to warming with occupant
+        // Video mode: AI auto-detect. Human face path drives Child/Driver/Women;
+        // pet path drives Pet analysis. Default to child (human) unless Pet chosen.
+        const occ = document.getElementById('occupantSelect').value || 'child';
         await fetch('/api/scenario', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ scenario: 'warming', occupant_type: 'child', occupant_seat: 'rear_left' })
+            body: JSON.stringify({ scenario: 'warming', occupant_type: occ, occupant_seat: 'rear_left' })
         });
         await startVideoProcessing();
     }
 
-    // Start simulation
     await fetch('/api/simulation/start', { method: 'POST' });
     document.getElementById('btnStart').disabled = true;
     document.getElementById('btnStop').disabled = false;
@@ -71,25 +123,19 @@ async function startAll() {
 }
 
 async function stopAll() {
-    // Stop video
     await fetch('/api/video/stop', { method: 'POST' });
     isVideoMode = false;
     updateModeIndicator();
 
-    // Stop simulation
     await fetch('/api/simulation/stop', { method: 'POST' });
     document.getElementById('btnStart').disabled = false;
     document.getElementById('btnStop').disabled = true;
     document.getElementById('videoStatus').textContent = 'Idle';
     clearInterval(simTimerInterval);
 
-    // Reset video frames
     document.getElementById('annotatedImg').classList.remove('active');
-    document.getElementById('thermalImg').classList.remove('active');
     const noVid = document.getElementById('noVideoOverlay');
-    const noTherm = document.getElementById('noThermalOverlay');
     if (noVid) noVid.style.display = '';
-    if (noTherm) noTherm.style.display = '';
 }
 
 async function startSimulation() { await startAll(); }
@@ -128,8 +174,7 @@ document.getElementById('videoFileInput').addEventListener('change', async (e) =
     }
 });
 
-
-document.getElementById('videoSourceSelect').addEventListener('change', (e) => {
+document.getElementById('videoSourceSelect').addEventListener('change', () => {
     updateControlVisibility();
 });
 
@@ -138,16 +183,12 @@ function updateControlVisibility() {
     const isSimulator = (source === 'simulator');
     const isUpload = (source === 'upload');
 
-    // Show scenario/occupant/seat only for simulator
     document.getElementById('simDivider').style.display = isSimulator ? '' : 'none';
     document.getElementById('simScenario').style.display = isSimulator ? '' : 'none';
     document.getElementById('simOccupant').style.display = isSimulator ? '' : 'none';
     document.getElementById('simSeat').style.display = isSimulator ? '' : 'none';
 
-    // Show upload only for uploaded video
     document.getElementById('uploadGroup').style.display = isUpload ? '' : 'none';
-
-    // Show AI badge for non-simulator modes
     document.getElementById('aiBadge').style.display = isSimulator ? 'none' : '';
 }
 
@@ -212,15 +253,13 @@ async function stopVideoProcessing() {
     document.getElementById('videoStatus').textContent = 'Idle';
 
     document.getElementById('annotatedImg').classList.remove('active');
-    document.getElementById('thermalImg').classList.remove('active');
     var noVid = document.getElementById('noVideoOverlay');
-    var noTherm = document.getElementById('noThermalOverlay');
     if (noVid) noVid.style.display = '';
-    if (noTherm) noTherm.style.display = '';
 }
 
 function updateModeIndicator() {
     const el = document.getElementById('modeIndicator');
+    if (!el) return;
     if (isVideoMode) {
         el.innerHTML = '<span class="mode-badge video">VIDEO ANALYSIS</span>';
     } else {
@@ -230,7 +269,6 @@ function updateModeIndicator() {
 
 // --- Video Feed Update ---
 function updateVideoFeed(camera) {
-    // Annotated frame
     const annotImg = document.getElementById('annotatedImg');
     const noVidOverlay = document.getElementById('noVideoOverlay');
     const videoFrame = document.getElementById('videoFrame');
@@ -249,16 +287,6 @@ function updateVideoFeed(camera) {
         }
     }
 
-    // Thermal frame
-    const thermImg = document.getElementById('thermalImg');
-    const noThermOverlay = document.getElementById('noThermalOverlay');
-    if (camera.thermal_frame_b64) {
-        thermImg.src = 'data:image/jpeg;base64,' + camera.thermal_frame_b64;
-        thermImg.classList.add('active');
-        noThermOverlay.style.display = 'none';
-    }
-
-    // Stats row
     document.getElementById('vDetected').textContent = camera.occupant_detected ? 'YES' : 'No';
     document.getElementById('vDetected').style.color = camera.occupant_detected ? '#10b981' : '#94a3b8';
     document.getElementById('vType').textContent = camera.occupant_type || '--';
@@ -267,7 +295,6 @@ function updateVideoFeed(camera) {
     stateEl.textContent = camera.occupant_state || '--';
     stateEl.className = 'vstat-value badge badge-' + (camera.occupant_state || 'none');
 
-    // Expression
     const exprEl = document.getElementById('vExpression');
     if (exprEl) {
         const expr = camera.expression || 'neutral';
@@ -277,13 +304,11 @@ function updateVideoFeed(camera) {
         exprEl.className = 'vstat-value badge ' + (exprColors[expr] || 'badge-none');
     }
 
-    // Motion bar
     const motionBar = document.getElementById('vMotionBar');
     motionBar.style.width = (camera.motion_level || 0) + '%';
     motionBar.style.background = camera.motion_level > 70 ? '#ef4444' : camera.motion_level > 40 ? '#f59e0b' : '#06b6d4';
     document.getElementById('vMotionVal').textContent = Math.round(camera.motion_level || 0) + '%';
 
-    // Distress bar
     const distressBar = document.getElementById('vDistressBar');
     const distressVal = document.getElementById('vDistressVal');
     if (distressBar) {
@@ -296,14 +321,12 @@ function updateVideoFeed(camera) {
     document.getElementById('vConfidence').textContent = ((camera.confidence || 0) * 100).toFixed(0) + '%';
     document.getElementById('vFps').textContent = camera.fps || '--';
 
-    // --- Distress Indicators ---
     updateDistressIndicator('diCrying', 'diCryingBar', 'diCryingStatus', camera.is_crying, camera.crying_confidence);
     updateDistressIndicator('diGasping', 'diGaspingBar', 'diGaspingStatus', camera.is_gasping, camera.gasping_confidence);
     updateDistressIndicator('diPain', 'diPainBar', 'diPainStatus', camera.is_in_pain, camera.pain_confidence);
     updateDistressIndicator('diStruggling', 'diStrugglingBar', 'diStrugglingStatus', camera.is_struggling, camera.struggling_confidence);
     updateDistressIndicator('diUnconscious', 'diUnconsciousBar', 'diUnconsciousStatus', camera.is_unconscious, camera.unconscious_confidence);
 
-    // Eye/Mouth/Head metrics
     const diEyes = document.getElementById('diEyes');
     if (diEyes) {
         diEyes.textContent = camera.eyes_open ? 'Open' : 'Closed';
@@ -327,7 +350,6 @@ function updateVideoFeed(camera) {
         diBlinks.textContent = Math.round(camera.blink_rate || 0);
     }
 
-    // Distress description
     const descEl = document.getElementById('distressDescText');
     const descContainer = document.getElementById('distressDesc');
     if (descEl && descContainer) {
@@ -370,6 +392,7 @@ function setRiskBar(barId, valId, value) {
     const bar = document.getElementById(barId);
     const val = document.getElementById(valId);
     if (!bar || !val) return;
+    value = value || 0;
     bar.style.width = Math.min(100, value) + '%';
     val.textContent = Math.round(value);
     if (value < 30) bar.style.background = '#10b981';
@@ -378,13 +401,94 @@ function setRiskBar(barId, valId, value) {
     else bar.style.background = '#ef4444';
 }
 
+function setRiskLevelBadge(id, level) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    level = level || 'safe';
+    el.textContent = level.toUpperCase();
+    el.className = 'meta-value badge risk-badge-' + level;
+}
+
+function renderChips(containerId, chips) {
+    const el = document.getElementById(containerId);
+    if (!el) return;
+    if (!chips || chips.length === 0) {
+        el.innerHTML = '<span class="mchip ok">All clear</span>';
+        return;
+    }
+    el.innerHTML = chips.map(c => '<span class="mchip alert">' + escapeHtml(c) + '</span>').join('');
+}
+
+// --- Driver safety ---
+function updateDriverSafety(d) {
+    setRiskBar('drowsyBar', 'drowsyVal', d.drowsiness_level);
+
+    const statusEl = document.getElementById('driverStatus');
+    statusEl.textContent = d.status_text || '--';
+    statusEl.className = 'module-status level-' + (d.risk_level || 'safe');
+
+    const eyes = document.getElementById('driverEyes');
+    if (!d.driver_detected) {
+        eyes.textContent = 'No driver';
+    } else if (d.eyes_closed_duration > 0.2) {
+        eyes.textContent = 'Closed ' + d.eyes_closed_duration.toFixed(1) + 's';
+    } else {
+        eyes.textContent = 'Open';
+    }
+    eyes.style.color = d.eyes_closed_duration > 1.5 ? '#ef4444' : '#e2e8f0';
+
+    document.getElementById('driverYawn').textContent = d.yawning ? 'Yes' : 'No';
+    document.getElementById('driverHead').textContent = d.head_drooped ? 'Drooped' : 'Upright';
+    document.getElementById('driverBlink').textContent = Math.round(d.blink_rate || 0);
+
+    const chips = [];
+    if (d.is_unattended) chips.push('UNATTENDED');
+    if (d.is_sleeping) chips.push('SLEEPING');
+    if (d.is_drowsy && !d.is_sleeping) chips.push('DROWSY');
+    if (d.yawning) chips.push('YAWNING');
+    if (d.head_drooped) chips.push('HEAD DROOP');
+    renderChips('driverChips', chips);
+
+    setRiskLevelBadge('driverRiskBadge', d.risk_level);
+    document.getElementById('driverAction').textContent = (d.action_required || 'none').replace(/_/g, ' ').toUpperCase();
+}
+
+// --- Women safety ---
+function updateWomenSafety(w) {
+    setRiskBar('threatBar', 'threatVal', w.threat_level);
+    setRiskBar('aggressionBar', 'aggressionVal', w.aggression_level);
+
+    const statusEl = document.getElementById('womenStatus');
+    statusEl.textContent = w.status_text || '--';
+    statusEl.className = 'module-status level-' + (w.risk_level || 'safe');
+
+    const chips = [];
+    if (w.struggle_detected) chips.push('STRUGGLE');
+    if (w.screaming_detected) chips.push('SCREAMING');
+    if (w.crying_detected) chips.push('CRYING');
+    if (w.multiple_occupants) chips.push('MULTIPLE PEOPLE');
+    if (w.harassment_suspected) chips.push('HARASSMENT?');
+    renderChips('womenChips', chips);
+
+    const sos = document.getElementById('sosBadge');
+    if (w.sos_triggered) {
+        sos.textContent = 'SOS ACTIVE';
+        sos.className = 'sos-badge active';
+    } else {
+        sos.textContent = 'SOS STANDBY';
+        sos.className = 'sos-badge';
+    }
+
+    setRiskLevelBadge('womenRiskBadge', w.risk_level);
+    document.getElementById('womenAction').textContent = (w.action_required || 'none').replace(/_/g, ' ').toUpperCase();
+}
+
 // --- Main dashboard update ---
 function updateDashboard(data) {
     const s = data.sensors;
     const c = data.camera;
     const r = data.risk;
 
-    // Mode indicator
     if (data.video_mode !== undefined) {
         isVideoMode = data.video_mode;
         updateModeIndicator();
@@ -408,39 +512,139 @@ function updateDashboard(data) {
     o2El.style.stroke = s.o2_pct > 19.5 ? '#10b981' : s.o2_pct > 18 ? '#f59e0b' : '#ef4444';
 
     // Seats
-    updateSeat('seatFL', 'seatFLval', s.seat_front_left);
-    updateSeat('seatFR', 'seatFRval', s.seat_front_right);
-    updateSeat('seatRL', 'seatRLval', s.seat_rear_left);
-    updateSeat('seatRR', 'seatRRval', s.seat_rear_right);
+    const occType = (data.camera && data.camera.occupant_type) || 'none';
+    updateSeat('seatFL', 'seatFLval', s.seat_front_left, occType);
+    updateSeat('seatFR', 'seatFRval', s.seat_front_right, occType);
+    updateSeat('seatRL', 'seatRLval', s.seat_rear_left, occType);
+    updateSeat('seatRR', 'seatRRval', s.seat_rear_right, occType);
 
-    // Vehicle status
     setChip('statusEngine', s.engine_running, 'Engine ON', 'Engine Off');
     setChip('statusDoors', !s.doors_locked, 'Unlocked', 'Locked', true);
     setChip('statusWindows', !s.windows_closed, 'Open', 'Closed', true);
     setChip('statusAC', s.ac_running, 'AC ON', 'AC Off');
 
-    // Risk assessment
+    updateSeatSource(data.seat_source);
+
+    // Child & Pet risk breakdown
     setRiskBar('riskTemp', 'riskTempVal', r.cabin_temp_risk);
     setRiskBar('riskAir', 'riskAirVal', r.air_quality_risk);
     setRiskBar('riskThermal', 'riskThermalVal', r.thermal_risk);
     setRiskBar('riskBehavior', 'riskBehaviorVal', r.behavioral_risk);
-
     document.getElementById('occConfidence').textContent = (r.occupancy_confidence * 100).toFixed(1) + '%';
     document.getElementById('dangerTime').textContent = r.estimated_danger_minutes >= 999 ? 'N/A' : r.estimated_danger_minutes + ' min';
     document.getElementById('actionRequired').textContent = r.action_required.replace(/_/g, ' ').toUpperCase();
 
-    updateRiskBanner(r);
-    updateRiskFactors(r.risk_factors);
-    updateRecommendations(r.recommendations);
+    // Driver + Women modules (always updated)
+    if (data.driver_safety) updateDriverSafety(data.driver_safety);
+    if (data.women_safety) updateWomenSafety(data.women_safety);
+
+    // Consolidated Safety Feed panel (replaces thermal view)
+    updateSafetyFeed(data);
+
+    // Banner reflects the most severe module (backend-selected primary)
+    const subject = data.primary_subject || 'Occupant';
+    let active = r, label = 'Child & Pet';
+    if (subject === 'Driver' && data.driver_safety) { active = data.driver_safety; label = 'Driver'; }
+    else if (subject === 'Person' && data.women_safety) { active = data.women_safety; label = 'Women'; }
+
+    updateRiskBanner(active, label);
+    updateRiskFactors(active.risk_factors);
+    updateRecommendations(active.recommendations);
     updateAlertLog(data.alert_history || []);
+    trackNotifications(data.alert_history || []);
 }
 
-function updateSeat(seatId, valId, pressure) {
+function sfSetRow(rowId, badgeId, detailId, level, detailText) {
+    const row = document.getElementById(rowId);
+    const badge = document.getElementById(badgeId);
+    const detail = document.getElementById(detailId);
+    if (!row || !badge || !detail) return;
+    level = level || 'safe';
+    row.className = 'sf-row level-' + level;
+    badge.textContent = (level === 'safe' ? 'SAFE' : level.toUpperCase());
+    badge.className = 'sf-badge risk-badge-' + level;
+    detail.textContent = detailText;
+}
+
+function updateSafetyFeed(data) {
+    const s = data.sensors || {};
+    const c = data.camera || {};
+    const r = data.risk || {};
+    const d = data.driver_safety || {};
+    const w = data.women_safety || {};
+
+    // Occupancy
+    const seatKeys = ['seat_front_left', 'seat_front_right', 'seat_rear_left', 'seat_rear_right'];
+    const seatNames = { seat_front_left: 'Front-Left', seat_front_right: 'Front-Right',
+        seat_rear_left: 'Rear-Left', seat_rear_right: 'Rear-Right' };
+    let occSeat = null, occMax = 0;
+    seatKeys.forEach(k => { if ((s[k] || 0) > occMax) { occMax = s[k]; occSeat = k; } });
+    const occRow = document.getElementById('sfOccupancy');
+    const occBadge = document.getElementById('sfOccupancyBadge');
+    const occDetail = document.getElementById('sfOccupancyDetail');
+    if (occSeat && occMax > 10) {
+        occRow.className = 'sf-row level-occupied';
+        occBadge.textContent = 'OCCUPIED';
+        occBadge.className = 'sf-badge risk-badge-low';
+        const srcTxt = data.seat_source === 'camera_estimated' ? ' (AI camera)' :
+                       data.seat_source === 'pressure_sensor' ? ' (sensor)' : '';
+        occDetail.textContent = seatNames[occSeat] + ' occupied' + srcTxt;
+    } else {
+        occRow.className = 'sf-row level-safe';
+        occBadge.textContent = 'EMPTY';
+        occBadge.className = 'sf-badge risk-badge-safe';
+        occDetail.textContent = 'No occupant detected';
+    }
+
+    // Child & Pet (uses fusion risk)
+    const otype = c.occupant_type || 'none';
+    const isPetOrChild = (otype === 'child' || otype === 'pet');
+    let childDetail;
+    if (r.occupant_detected && isPetOrChild) {
+        childDetail = (otype === 'pet' ? 'Pet' : 'Child') + ' present - ' + (r.risk_level || 'safe');
+    } else if (r.occupant_detected) {
+        childDetail = 'Occupant monitored - ' + (r.risk_level || 'safe');
+    } else {
+        childDetail = 'No child/pet left behind';
+    }
+    sfSetRow('sfChild', 'sfChildBadge', 'sfChildDetail', r.risk_level, childDetail);
+
+    // Driver
+    sfSetRow('sfDriver', 'sfDriverBadge', 'sfDriverDetail', d.risk_level,
+        d.status_text || 'Alert & attentive');
+
+    // Women
+    sfSetRow('sfWomen', 'sfWomenBadge', 'sfWomenDetail', w.risk_level,
+        w.status_text || 'No concern detected');
+}
+
+function updateSeatSource(source) {
+    const el = document.getElementById('seatSource');
+    if (!el) return;
+    const map = {
+        pressure_sensor: ['Occupancy source: Seat pressure sensor', '#10b981'],
+        camera_estimated: ['Occupancy source: AI camera estimate (no pressure sensor)', '#06b6d4'],
+        none: ['Occupancy source: No occupant detected', '#94a3b8']
+    };
+    const info = map[source] || map.none;
+    el.textContent = info[0];
+    el.style.color = info[1];
+}
+
+const OCCUPANT_ICONS = { child: '\uD83D\uDC76', pet: '\uD83D\uDC36',
+    driver: '\uD83E\uDDD1', person: '\uD83D\uDC64', unknown: '\uD83D\uDC64' };
+
+function updateSeat(seatId, valId, pressure, occType) {
     const el = document.getElementById(seatId);
     const val = document.getElementById(valId);
+    const icon = document.getElementById(seatId + 'icon');
     if (!el || !val) return;
+    const occupied = pressure > 10;
     val.textContent = Math.round(pressure);
-    el.classList.toggle('occupied', pressure > 10);
+    el.classList.toggle('occupied', occupied);
+    if (icon) {
+        icon.textContent = occupied ? (OCCUPANT_ICONS[occType] || OCCUPANT_ICONS.person) : '';
+    }
 }
 
 function setChip(id, isActive, activeText, inactiveText, invertWarning) {
@@ -450,13 +654,13 @@ function setChip(id, isActive, activeText, inactiveText, invertWarning) {
     el.className = 'status-chip' + (isActive ? ' active' : (invertWarning ? ' warning' : ''));
 }
 
-function updateRiskBanner(r) {
+function updateRiskBanner(r, label) {
     const banner = document.getElementById('riskBanner');
     const icon = document.getElementById('riskIcon');
-    const label = document.getElementById('riskLabel');
+    const levelEl = document.getElementById('riskLabel');
     const detail = document.getElementById('riskDetail');
     const score = document.getElementById('riskScoreNum');
-    score.textContent = Math.round(r.overall_risk_score);
+    score.textContent = Math.round(r.overall_risk_score || 0);
 
     const levels = {
         safe: { icon: '\u2705', cls: 'risk-safe', color: '#10b981' },
@@ -466,13 +670,16 @@ function updateRiskBanner(r) {
         critical: { icon: '\uD83C\uDD98', cls: 'risk-critical', color: '#ef4444' }
     };
     const lv = levels[r.risk_level] || levels.safe;
-    banner.className = 'risk-banner ' + lv.cls;
+    // Combined header keeps its layout class; only swap the risk-* state class.
+    banner.className = 'header risk-banner ' + lv.cls;
     icon.textContent = lv.icon;
-    label.textContent = r.risk_level.toUpperCase();
-    label.style.color = lv.color;
+    levelEl.textContent = (label ? label + ': ' : '') + (r.risk_level || 'safe').toUpperCase();
+    levelEl.style.color = lv.color;
     score.style.color = lv.color;
 
-    if (r.risk_factors && r.risk_factors.length > 0) {
+    if (r.status_text) {
+        detail.textContent = r.status_text;
+    } else if (r.risk_factors && r.risk_factors.length > 0) {
         detail.textContent = r.risk_factors[0];
     } else if (r.recommendations && r.recommendations.length > 0) {
         detail.textContent = r.recommendations[0];
@@ -519,7 +726,49 @@ function escapeHtml(text) {
 }
 
 // --- Init ---
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    // Reset backend + UI on every page load so a refresh clears everything.
+    await resetEverything();
+
+    // Camera is the default video source and is re-applied on every refresh.
+    const vs = document.getElementById('videoSourceSelect');
+    if (vs) vs.value = 'webcam';
     connectWebSocket();
     updateControlVisibility();
 });
+
+async function resetEverything() {
+    try {
+        await fetch('/api/reset', { method: 'POST' });
+    } catch (e) { /* backend may not be ready; ignore */ }
+
+    // Reset local UI state
+    isVideoMode = false;
+    simStartTime = null;
+    if (simTimerInterval) { clearInterval(simTimerInterval); simTimerInterval = null; }
+    notifUnread = 0;
+    notifLastCount = 0;
+    window._uploadedVideoPath = null;
+
+    // Buttons + status
+    const btnStart = document.getElementById('btnStart');
+    const btnStop = document.getElementById('btnStop');
+    if (btnStart) btnStart.disabled = false;
+    if (btnStop) btnStop.disabled = true;
+    const vStatus = document.getElementById('videoStatus');
+    if (vStatus) vStatus.textContent = 'Idle';
+    const simTime = document.getElementById('simTime');
+    if (simTime) simTime.textContent = '00:00';
+    const uploadStatus = document.getElementById('uploadStatus');
+    if (uploadStatus) uploadStatus.textContent = '';
+    updateModeIndicator();
+    renderNotifBadge();
+
+    // Clear video frames
+    const annot = document.getElementById('annotatedImg');
+    if (annot) annot.classList.remove('active');
+    const noVid = document.getElementById('noVideoOverlay');
+    if (noVid) noVid.style.display = '';
+    const vf = document.getElementById('videoFrame');
+    if (vf) vf.className = 'video-frame';
+}

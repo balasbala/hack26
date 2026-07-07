@@ -1,5 +1,6 @@
 """
 Alert / Notification system for AutoGuardian Grid.
+Supports multiple safety subjects (Occupant / Driver / Person).
 """
 
 import time
@@ -26,7 +27,7 @@ class AlertManager:
         self._last_alert_level = "safe"
         self._cooldown = {}
 
-    def process_risk(self, risk_assessment):
+    def process_risk(self, risk_assessment, subject="Occupant"):
         new_alerts = []
         level = risk_assessment.get("risk_level", "safe")
         action = risk_assessment.get("action_required", "none")
@@ -44,20 +45,28 @@ class AlertManager:
         self._last_alert_level = level
 
         if level == "low":
-            alert = Alert(timestamp=now, level="low", title="Occupant Detected",
-                message="An occupant has been detected. Risk score: {:.0f}/100.".format(score), action=action)
+            alert = Alert(timestamp=now, level="low",
+                title="{} Detected".format(subject),
+                message="{} detected. Risk score: {:.0f}/100.".format(subject, score),
+                action=action)
             new_alerts.append(alert)
         elif level == "moderate":
-            alert = Alert(timestamp=now, level="moderate", title="Warning: Conditions Deteriorating",
-                message="Vehicle conditions are worsening. Risk score: {:.0f}/100. Return immediately.".format(score), action=action)
+            alert = Alert(timestamp=now, level="moderate",
+                title="Warning: {} Needs Attention".format(subject),
+                message="Conditions worsening for {}. Risk score: {:.0f}/100. Take action.".format(subject.lower(), score),
+                action=action)
             new_alerts.append(alert)
         elif level == "high":
-            alert = Alert(timestamp=now, level="high", title="DANGER: Occupant at Risk",
-                message="Occupant is in danger! Risk score: {:.0f}/100. Emergency contacts notified.".format(score), action=action)
+            alert = Alert(timestamp=now, level="high",
+                title="DANGER: {} at Risk".format(subject),
+                message="{} is in danger! Risk score: {:.0f}/100. Emergency contacts notified.".format(subject, score),
+                action=action)
             new_alerts.append(alert)
         elif level == "critical":
-            alert = Alert(timestamp=now, level="critical", title="CRITICAL: Life-Threatening Emergency",
-                message="CRITICAL EMERGENCY! Risk score: {:.0f}/100. Emergency services dispatched.".format(score), action=action)
+            alert = Alert(timestamp=now, level="critical",
+                title="CRITICAL: {} Emergency".format(subject),
+                message="CRITICAL EMERGENCY! Risk score: {:.0f}/100. Emergency services dispatched.".format(score),
+                action=action)
             new_alerts.append(alert)
 
         for a in new_alerts:

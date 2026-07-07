@@ -350,11 +350,8 @@ class VideoProcessor:
         self._draw_overlay(annotated, a, bboxes)
         a.annotated_frame_b64 = self._to_b64(annotated)
 
-        # 9. Thermal (every other frame to save time)
-        if self._frame_count % 2 == 0:
-            thermal = self._thermal(frame, fg)
-            self._last_thermal_b64 = self._to_b64(thermal)
-        a.thermal_frame_b64 = self._last_thermal_b64
+        # Thermal view removed - safety feed shown instead. Skip encoding to save CPU.
+        a.thermal_frame_b64 = ""
 
         return a
 

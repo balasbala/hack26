@@ -118,6 +118,13 @@ body {
 .btn-success:hover:not(:disabled) { background: #059669; }
 .btn-danger { background: var(--accent-red); color: white; }
 .btn-danger:hover:not(:disabled) { background: #dc2626; }
+.btn-reset { background: var(--bg-card); color: var(--text-secondary); border: 1px solid var(--border); }
+.btn-reset:hover:not(:disabled) { background: var(--bg-card-hover); color: var(--text-primary); border-color: var(--accent-cyan); }
+.dir-input {
+    padding: 8px 12px; background: var(--bg-card); border: 1px solid var(--border);
+    color: var(--text-primary); border-radius: var(--radius-sm); font-size: 13px; min-width: 220px;
+}
+.dir-input:focus { outline: none; border-color: var(--accent-cyan); }
 
 /* Control divider */
 .control-divider {
@@ -158,6 +165,8 @@ body {
 /* Video Feed Card - spans full width */
 .card-video-feed { grid-column: span 3; }
 .video-display { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+.video-display.safety-only { grid-template-columns: 1fr; }
+.video-display.safety-only .safety-feed { min-height: 260px; }
 .video-frame-container { position: relative; }
 .video-label {
     font-size: 11px; font-weight: 600; color: var(--accent-cyan); text-transform: uppercase;

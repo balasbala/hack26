@@ -68,6 +68,18 @@ frontend_dir = BASE_DIR / "frontend"
 app.mount("/static", StaticFiles(directory=str(frontend_dir)), name="static")
 
 
+@app.middleware("http")
+async def no_cache_static(request, call_next):
+    """Disable caching for the dashboard + static assets so edits show on reload."""
+    response = await call_next(request)
+    path = request.url.path
+    if path == "/" or path.startswith("/static"):
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+    return response
+
+
 @app.get("/")
 async def serve_dashboard():
     return FileResponse(str(frontend_dir / "index.html"))
@@ -200,6 +212,35 @@ async def list_videos():
     uploads = video_proc.list_video_files(str(UPLOAD_DIR))
     demos = video_proc.list_video_files(str(DEMO_DIR))
     return {"uploads": uploads, "demos": demos}
+
+
+@app.get("/api/video/browse")
+async def browse_dir(path: str = ""):
+    """List sub-directories and video files inside a server directory so the
+    user can choose a video from any folder on the machine running the app."""
+    base = Path(path).expanduser() if path else DEMO_DIR
+    try:
+        base = base.resolve()
+    except Exception:
+        return JSONResponse({"error": "Invalid path"}, status_code=400)
+    if not base.exists() or not base.is_dir():
+        return JSONResponse({"error": "Not a directory: " + str(base)}, status_code=400)
+
+    exts = {'.mp4', '.avi', '.mkv', '.mov', '.webm', '.flv', '.wmv'}
+    dirs, files = [], []
+    try:
+        for entry in sorted(base.iterdir(), key=lambda e: e.name.lower()):
+            if entry.name.startswith('.'):
+                continue
+            if entry.is_dir():
+                dirs.append({"name": entry.name, "path": str(entry)})
+            elif entry.suffix.lower() in exts:
+                files.append({"name": entry.name, "path": str(entry),
+                              "size_mb": round(entry.stat().st_size / 1024 / 1024, 2)})
+    except PermissionError:
+        return JSONResponse({"error": "Permission denied"}, status_code=403)
+
+    return {"path": str(base), "parent": str(base.parent), "dirs": dirs, "files": files}
 
 
 @app.post("/api/video/mode")

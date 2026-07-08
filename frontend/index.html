@@ -48,9 +48,9 @@
         <div class="control-group control-source">
             <label>Video Source</label>
             <select id="videoSourceSelect" class="video-source-select">
-                <option value="webcam" selected>&#x1F4F7; Camera (Webcam / USB)</option>
+                <option value="webcam" selected>&#x1F4F7; Camera</option>
                 <option value="demo">&#x1F3AC; Demo Videos</option>
-                <option value="upload">&#x2B06;&#xFE0F; Uploaded Video</option>
+                <option value="upload">&#x2B06;&#xFE0F; Upload Video</option>
                 <option value="simulator">&#x1F9EA; Simulator (No Video)</option>
             </select>
         </div>
@@ -88,22 +88,20 @@
                 <option value="front_right">Front Right</option>
             </select>
         </div>
-        <div class="control-group ai-badge-group" id="aiBadge">
-            <span class="ai-auto-badge">&#x1F9E0; AI Auto-Detect (Child / Pet / Driver / Women)</span>
-        </div>
         <div class="control-buttons">
             <button class="btn btn-success" id="btnStart" onclick="startAll()">&#9654; Start</button>
             <button class="btn btn-danger" id="btnStop" onclick="stopAll()" disabled>&#9632; Stop</button>
+            <button class="btn btn-reset" id="btnReset" onclick="resetPage()" title="Reset everything">&#x21BB; Reset</button>
         </div>
-        <div class="vu-status" id="videoStatus">Idle</div>
+        <span id="videoStatus" style="display:none;"></span>
     </section>
 
     <main class="dashboard">
         <!-- Live Video Analysis (first priority) - annotated feed + safety feed -->
         <div class="card card-video-feed">
             <h2 class="card-title">&#x1F4F9; Live Video Analysis</h2>
-            <div class="video-display">
-                <div class="video-frame-container">
+            <div class="video-display" id="videoDisplay">
+                <div class="video-frame-container" id="annotatedContainer">
                     <div class="video-label">Annotated Feed</div>
                     <div class="video-frame" id="videoFrame">
                         <img id="annotatedImg" alt="Annotated video feed">
@@ -115,7 +113,7 @@
                     </div>
                 </div>
                 <!-- Safety Feed (replaces thermal view) -->
-                <div class="video-frame-container">
+                <div class="video-frame-container" id="safetyContainer">
                     <div class="video-label">Safety Feed</div>
                     <div class="safety-feed" id="safetyFeed">
                         <div class="sf-row" id="sfOccupancy">

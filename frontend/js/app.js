@@ -174,8 +174,22 @@ document.getElementById('videoFileInput').addEventListener('change', async (e) =
     }
 });
 
-document.getElementById('videoSourceSelect').addEventListener('change', () => {
+document.getElementById('videoSourceSelect').addEventListener('change', async () => {
     updateControlVisibility();
+    // Immediately hide the video feed when switching to Simulator, and stop any
+    // running video so nothing lingers on screen.
+    if (document.getElementById('videoSourceSelect').value === 'simulator') {
+        applySimulatorLayout();
+        if (isVideoMode) {
+            isVideoMode = false;
+            updateModeIndicator();
+            try { await fetch('/api/video/stop', { method: 'POST' }); } catch (e) {}
+            try { await fetch('/api/video/mode', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ mode: 'simulator' })
+            }); } catch (e) {}
+        }
+    }
 });
 
 function updateControlVisibility() {
@@ -183,13 +197,39 @@ function updateControlVisibility() {
     const isSimulator = (source === 'simulator');
     const isUpload = (source === 'upload');
 
-    document.getElementById('simDivider').style.display = isSimulator ? '' : 'none';
-    document.getElementById('simScenario').style.display = isSimulator ? '' : 'none';
-    document.getElementById('simOccupant').style.display = isSimulator ? '' : 'none';
-    document.getElementById('simSeat').style.display = isSimulator ? '' : 'none';
+    const setDisp = (id, show) => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = show ? '' : 'none';
+    };
+    setDisp('simDivider', isSimulator);
+    setDisp('simScenario', isSimulator);
+    setDisp('simOccupant', isSimulator);
+    setDisp('simSeat', isSimulator);
+    setDisp('uploadGroup', isUpload);
+    setDisp('aiBadge', !isSimulator);
 
-    document.getElementById('uploadGroup').style.display = isUpload ? '' : 'none';
-    document.getElementById('aiBadge').style.display = isSimulator ? 'none' : '';
+    applySimulatorLayout();
+}
+
+// Always enforce: in simulator mode hide the annotated video feed and let the
+// Safety Feed fill the whole card. Called on source change and every update.
+function applySimulatorLayout() {
+    const sel = document.getElementById('videoSourceSelect');
+    const isSimulator = sel && sel.value === 'simulator';
+    const annotated = document.getElementById('annotatedContainer');
+    const safety = document.getElementById('safetyContainer');
+    const display = document.getElementById('videoDisplay');
+    const card = document.querySelector('.card-video-feed');
+    // In simulator mode ONLY the video feed is removed; the card and the
+    // safety feed always stay visible (safety feed fills the freed space).
+    if (annotated) annotated.style.display = isSimulator ? 'none' : '';
+    if (safety) safety.style.display = '';
+    if (card) card.style.display = '';
+    if (display) display.classList.toggle('safety-only', !!isSimulator);
+}
+
+function resetPage() {
+    location.reload();
 }
 
 async function startVideoProcessing() {
@@ -488,6 +528,8 @@ function updateDashboard(data) {
     const s = data.sensors;
     const c = data.camera;
     const r = data.risk;
+
+    applySimulatorLayout();
 
     if (data.video_mode !== undefined) {
         isVideoMode = data.video_mode;
